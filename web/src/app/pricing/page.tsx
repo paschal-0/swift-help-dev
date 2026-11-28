@@ -7,7 +7,7 @@ import { PricingPage } from "./PricingPage";
 export const metadata: Metadata = {
   title: "Pricing | Swift Help",
   description:
-    "Transparent Swift HELP pricing for patients, healthcare professionals, organizations, and partner growth.",
+    "What Swift HELP costs for patients, healthcare professionals and organizations, in your own currency, with the commission shown in full.",
 };
 
 export default function PricingRoute() {
