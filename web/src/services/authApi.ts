@@ -377,9 +377,18 @@ export async function logout() {
   });
 }
 
-export async function getProfile() {
+/**
+ * The signed-in user, or a 401 if there is nobody.
+ *
+ * `quiet` is for a public page asking the question speculatively - the
+ * pricing page personalises itself for somebody already signed in, and
+ * without it a 401 would redirect every signed-out visitor to the login
+ * page, which made the public pricing page unreachable.
+ */
+export async function getProfile(options?: { quiet?: boolean }) {
   return apiRequest<unknown>("/profile/me", {
     method: "GET",
+    quietUnauthorized: options?.quiet === true,
   });
 }
 
@@ -490,18 +499,28 @@ export function csrfHeader(): Record<string, string> {
   return match ? { "x-csrf-token": decodeURIComponent(match[1]) } : {};
 }
 
+/**
+ * A request's own options, on top of the browser's.
+ *
+ * `quietUnauthorized` is for a call a public page makes to find out whether
+ * anybody is signed in. A 401 there is the answer, not a failure, and it must
+ * not throw the visitor out to the login page.
+ */
+export type ApiInit = RequestInit & { quietUnauthorized?: boolean };
+
 export async function apiRequest<T>(
   path: string,
-  init: RequestInit,
+  init: ApiInit,
   hasRetriedAfterRefresh = false,
 ) {
+  const { quietUnauthorized, ...fetchInit } = init;
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
+    ...fetchInit,
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...csrfHeader(),
-      ...init.headers,
+      ...fetchInit.headers,
     },
   });
 
@@ -530,7 +549,7 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    if (response.status === 401) {
+    if (response.status === 401 && !quietUnauthorized) {
       redirectToLoginOnUnauthorized(path);
     }
 

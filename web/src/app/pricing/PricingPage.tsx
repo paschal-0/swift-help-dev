@@ -499,7 +499,9 @@ export function PricingPage() {
   // sent to the plan they can actually act on.
   useEffect(() => {
     let cancelled = false;
-    getProfile()
+    // Quiet: this is a public page asking whether anybody is signed in.
+    // A 401 is the answer, not a failure, and must not redirect the visitor.
+    getProfile({ quiet: true })
       .then(async (profile) => {
         if (cancelled) return;
         const value =
