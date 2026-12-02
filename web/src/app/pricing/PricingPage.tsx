@@ -79,7 +79,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       freeOfCharge: true,
       description: "Core access for people who want basic digital healthcare support.",
       features: [
-        "Basic AI symptom checker",
+        "Basic AI symptom checker - informational guidance, not a diagnosis",
         "Browse healthcare professionals",
         "View professional availability",
         "Secure patient account",
@@ -95,7 +95,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
         "The professional sets their consultation price",
         "The specialist sets their specialist price",
         "The provider sets their home care price",
-        "Unused consultation time is refunded on eligible bookings",
+        "Unused time on eligible time-based consultations is refunded in accordance with our consultation and refund policy",
       ],
       highlights: [
         "Pay only when you need care",
@@ -215,7 +215,7 @@ const faqs = [
   {
     question: "What does Swift HELP charge for?",
     answer:
-      "Two things, both shown before you pay: a monthly plan for professionals and organisations who want one, and a commission on the final chargeable amount of each consultation. Patients pay only for the care they book.",
+      "Three things, all shown before you pay: a monthly plan for professionals and organisations who want one, a commission on the final chargeable amount of each consultation, and a service fee on staffing shifts filled for organisations. Patients pay only for the care they book.",
   },
   {
     question: "Do patients need a subscription?",
@@ -225,14 +225,14 @@ const faqs = [
   {
     question: "How are professionals paid?",
     answer: [
-      "Earnings are calculated after a consultation is completed and confirmed, less the applicable platform commission. Available earnings are paid to your registered bank account through scheduled weekly payouts, subject to payment processing and verification requirements.",
-      "Your transaction history shows the original payment, final chargeable amount, any refund, platform commission and net earnings.",
+      "Professional earnings are calculated after a consultation is completed and financially settled, less the applicable platform commission. Available earnings are paid according to the applicable payout schedule.",
+      "Your transaction history provides a complete breakdown of the original payment, chargeable amount, refunds, commission and net earnings.",
     ],
   },
   {
     question: "What happens to time we do not use?",
     answer:
-      "Where unused-time refunds apply, the patient is charged only for the time used and the rest is refunded. Commission is worked out on that final chargeable amount, not on the original booking.",
+      "Unused time on eligible time-based consultations is refunded in accordance with our consultation and refund policy. Where it applies, the patient is charged only for the time used, and commission is worked out on that final chargeable amount rather than on the original booking.",
   },
   {
     question: "Does paying for Pro put a professional ahead of a better match?",
@@ -643,11 +643,11 @@ export function PricingPage() {
                 {[
                   [
                     "Care when you need it",
-                    "Book and pay per consultation, with the price shown before checkout and unused time refunded.",
+                    "Book and pay per consultation, with the price shown before checkout. Unused time on eligible time-based consultations is refunded in accordance with our consultation and refund policy.",
                   ],
                   [
                     "Flexible access and monthly plans",
-                    "Patients can create a free account and pay for care whenever they need it. Healthcare professionals and organisations can choose from plans designed to support their practice and operational needs.",
+                    "Patients enjoy free access and pay only when booking care. Healthcare professionals and organisations can choose from available plans designed to support their needs and reduce applicable service fees.",
                   ],
                   [
                     "A clear commission",
@@ -753,13 +753,14 @@ export function PricingPage() {
               </h2>
               <p className="mt-5 text-[20px] font-light leading-7 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:text-[15px] max-[767px]:leading-6">
                 Invite people and organisations who could benefit from Swift
-                HELP. Earn rewards for eligible referrals and track your
-                progress, rewards and available balance directly from your
-                account.
+                HELP. Earn rewards when your referrals meet the applicable
+                eligibility and qualifying activity requirements. Track your
+                rewards, tier progression and available balance directly from
+                your account.
               </p>
               <p className="mt-4 text-[20px] font-light leading-7 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:text-[15px] max-[767px]:leading-6">
-                Withdraw eligible rewards in accordance with the Partner
-                Network terms and payout requirements.
+                Withdrawals are subject to the applicable withdrawal
+                conditions.
               </p>
               <Link
                 href="/partner-network"
