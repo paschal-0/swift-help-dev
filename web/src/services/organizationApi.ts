@@ -177,6 +177,13 @@ export type OrganizationBilling = {
   paymentReference: string | null;
   reference?: string | null;
   description: string | null;
+  /**
+   * A weekly invoice, split the way an organisation is entitled to read it:
+   * what went to professionals, and the service fee charged on top. Absent on
+   * rows that are not weekly invoices, such as a cancellation penalty.
+   */
+  staffingPayCents?: number;
+  serviceFeeCents?: number;
   invoiceUrl?: string | null;
   invoicePdf?: string | null;
   createdAt: string;
@@ -318,7 +325,8 @@ export type OrganizationSettings = {
     currentPlan: {
       id: string;
       name: string;
-      priceLabel: string;
+      /** Null where no plan is priced in this organisation's currency. */
+      priceLabel: string | null;
       status: string;
     } | null;
     paymentMethods: Array<{

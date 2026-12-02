@@ -11,6 +11,7 @@ import {
   updateOrganizationOperatingPreference,
   updateOrganizationPreferences,
   updateOrganizationSecurityPreferences,
+  type OrganizationBillingCredit,
   type OrganizationSettings,
 } from "@/services/organizationApi";
 import { exportTablePdf } from "@/utils/pdfExport";
@@ -62,6 +63,12 @@ type BillingHistoryItem = {
   transactionId: string;
   date: string;
   amount: string;
+  /**
+   * How a weekly invoice total divides between the pay that reached
+   * professionals and the service fee charged on top. The total on its own
+   * made the fee impossible to identify, which an acceptance review raised.
+   */
+  breakdown: string | null;
   plan: string;
   status: string;
   invoiceUrl?: string | null;
@@ -478,6 +485,7 @@ export function OrganisationSettingsPage() {
   const [sessions] = useState(initialSessions);
   const [currentPlan, setCurrentPlan] = useState<OrganizationSettings["billing"]["currentPlan"]>(null);
   const [paymentMethods, setPaymentMethods] = useState(initialPaymentMethods);
+  const [credit, setCredit] = useState<OrganizationBillingCredit | null>(null);
   const [billingHistory, setBillingHistory] = useState(initialBillingHistory);
   const [billingPage, setBillingPage] = useState(1);
 
@@ -516,6 +524,7 @@ export function OrganisationSettingsPage() {
         );
         setTwoFactorEnabled(Boolean(security.twoFactor));
         setCurrentPlan(settings.billing.currentPlan);
+        setCredit(settings.billing.credit ?? null);
         setPaymentMethods(
           settings.billing.paymentMethods.map((method, index) => ({
             id: method.id,
@@ -533,6 +542,11 @@ export function OrganisationSettingsPage() {
               year: "numeric",
             }).format(new Date(item.createdAt)),
             amount: formatOrganizationMoney(item.amountCents, item.currency),
+            breakdown:
+              item.serviceFeeCents === undefined ||
+              item.staffingPayCents === undefined
+                ? null
+                : `${formatOrganizationMoney(item.staffingPayCents, item.currency)} staffing pay + ${formatOrganizationMoney(item.serviceFeeCents, item.currency)} service fee`,
             plan: item.description ?? formatLabel(item.type),
             status: formatLabel(item.status),
             invoiceUrl: item.invoiceUrl ?? null,
@@ -1004,7 +1018,10 @@ export function OrganisationSettingsPage() {
             </div>
 
             <div className="mt-6 space-y-2 sm:mt-10">
-              {["Shift posting", "Workforce dashboard", "Billing controls"].map((feature) => (
+              {/* These have to be things the plan actually does. "Workforce
+                  dashboard" was advertised here and on the public pricing
+                  page and exists nowhere in the platform. */}
+              {["Shift posting and management", "Weekly staffing settlement", "Staffing dashboard"].map((feature) => (
                 <div key={feature} className="flex items-start gap-2">
                   <CheckIcon />
                   <span className="text-[18px] font-light leading-[26px] tracking-[-0.05em] text-[#334155]">
@@ -1035,7 +1052,10 @@ export function OrganisationSettingsPage() {
             </div>
 
             <div className="mt-6 space-y-2 sm:mt-10">
-              {["Unlimited shift posting", "Priority staff matching", "Enterprise support"].map((feature) => (
+              {/* Not "unlimited shift posting", which the weekly shift credit
+                  limit contradicts, and not "priority staff matching", which
+                  was never built. */}
+              {["A lower staffing service fee on Growth", "A higher weekly shift credit limit", "Custom terms on Enterprise"].map((feature) => (
                 <div key={feature} className="flex items-start gap-2">
                   <CheckIcon />
                   <span className="text-[18px] font-light leading-[26px] tracking-[-0.05em] text-[#F8FAFC]">
@@ -1062,6 +1082,96 @@ export function OrganisationSettingsPage() {
           </motion.article>
         </div>
       </section>
+
+      {/* What this week has cost so far, and anything still owed.
+          The figures were already being sent to the browser and nothing
+          rendered them, so an organisation could not see how much of its
+          weekly shift credit was left or that an invoice had gone unpaid -
+          until shift posting stopped working. */}
+      {credit ? (
+        <motion.article
+          whileHover={{ y: -2 }}
+          transition={{ duration: 0.2, ease: premiumEase }}
+          className="rounded-[12px] border-2 border-[#E2E8F0] px-4 py-4 shadow-sm transition-shadow duration-200 hover:shadow-[0_14px_32px_rgba(21,101,192,0.08)] sm:px-6 sm:py-5"
+        >
+          <h2 className="text-[18px] font-medium leading-[22px] tracking-[-0.05em] text-[#334155]">
+            Weekly staffing settlement
+          </h2>
+          <p className="mt-1 text-[14px] font-light leading-[20px] tracking-[-0.03em] text-[#94A3B8]">
+            Shifts are posted against a weekly credit limit and settled in the
+            following week&apos;s invoice. There is no wallet to preload.
+          </p>
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            {[
+              [
+                "Used this week",
+                formatOrganizationMoney(
+                  credit.currentWeek.usedCents,
+                  credit.currentWeek.currency,
+                ),
+                `${formatOrganizationMoney(credit.currentWeek.reservedCents, credit.currentWeek.currency)} reserved, ${formatOrganizationMoney(credit.currentWeek.completedCents, credit.currentWeek.currency)} completed`,
+              ],
+              [
+                "Weekly credit limit",
+                credit.currentWeek.creditLimitCents > 0
+                  ? formatOrganizationMoney(
+                      credit.currentWeek.creditLimitCents,
+                      credit.currentWeek.currency,
+                    )
+                  : "No limit",
+                "Set by your plan",
+              ],
+              [
+                "Remaining",
+                credit.currentWeek.remainingCents === null
+                  ? "No limit"
+                  : formatOrganizationMoney(
+                      credit.currentWeek.remainingCents,
+                      credit.currentWeek.currency,
+                    ),
+                "Available to post against",
+              ],
+            ].map(([label, value, hint]) => (
+              <div
+                key={label}
+                className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3"
+              >
+                <p className="text-[12px] font-medium uppercase tracking-[-0.03em] text-[#94A3B8]">
+                  {label}
+                </p>
+                <p className="mt-1 text-[20px] font-medium tracking-[-0.05em] text-[#334155]">
+                  {value}
+                </p>
+                <p className="mt-1 text-[12px] font-light leading-[16px] tracking-[-0.03em] text-[#94A3B8]">
+                  {hint}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {credit.outstandingInvoices.length ? (
+            <div className="mt-4 rounded-[8px] border border-[#F59E0B] bg-[#FFFBEB] px-4 py-3">
+              <p className="text-[14px] font-medium tracking-[-0.03em] text-[#92400E]">
+                {credit.outstandingInvoices.length === 1
+                  ? "1 weekly invoice is outstanding."
+                  : `${credit.outstandingInvoices.length} weekly invoices are outstanding.`}
+              </p>
+              <p className="mt-1 text-[13px] font-light leading-[18px] tracking-[-0.03em] text-[#92400E]">
+                Outstanding weekly obligations must be settled before the
+                following week&apos;s shifts proceed. They are listed in the
+                billing history below, each with its invoice.
+              </p>
+            </div>
+          ) : null}
+
+          {credit.statusReason ? (
+            <p className="mt-4 rounded-[8px] border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-[13px] font-light leading-[18px] tracking-[-0.03em] text-[#991B1B]">
+              {credit.statusReason}
+            </p>
+          ) : null}
+        </motion.article>
+      ) : null}
 
       <motion.article
         whileHover={{ y: -2 }}
@@ -1150,7 +1260,14 @@ export function OrganisationSettingsPage() {
                   <td className="px-3 py-3 text-[13px] font-light tracking-[-0.03em] text-[#94A3B8]">
                     <span className="block truncate" title={item.date}>{item.date}</span>
                   </td>
-                  <td className="px-3 py-3 text-[13px] font-light tracking-[-0.03em] text-[#94A3B8]">{item.amount}</td>
+                  <td className="px-3 py-3 text-[13px] font-light tracking-[-0.03em] text-[#94A3B8]">
+                    {item.amount}
+                    {item.breakdown ? (
+                      <span className="mt-0.5 block text-[11px] leading-[14px] text-[#94A3B8]">
+                        {item.breakdown}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="px-3 py-3 text-[13px] font-light tracking-[-0.03em] text-[#94A3B8]">
                     <span className="block truncate" title={item.plan}>
                       {item.plan}
