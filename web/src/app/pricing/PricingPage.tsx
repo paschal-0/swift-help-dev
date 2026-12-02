@@ -21,6 +21,12 @@ type PricingPlan = {
   price: string;
   /** Countries this written price is true for. Empty means every country. */
   priceCountries?: string[];
+  /**
+   * The plan costs nothing. Its price is written as zero in the currency the
+   * visitor would otherwise be billed in, rather than as the word "Free",
+   * which told a visitor nothing the plan name did not already say.
+   */
+  freeOfCharge?: boolean;
   /** Shown instead of a price where no price is published for the country. */
   priceUnavailable?: string;
   description: string;
@@ -34,7 +40,7 @@ type PricingPlan = {
 const audienceLabels: Record<Audience, string> = {
   patients: "Patients",
   professionals: "Professionals",
-  organizations: "Organizations",
+  organizations: "Organisations",
 };
 
 const SUBSCRIPTION_SETTINGS = "/professional-platform/settings?tab=subscription";
@@ -68,8 +74,9 @@ const AUDIENCE_FOR_ROLE: Partial<Record<BackendRole, Audience>> = {
 const pricingPlans: Record<Audience, PricingPlan[]> = {
   patients: [
     {
-      name: "Free",
+      name: "Free Account",
       price: "Free",
+      freeOfCharge: true,
       description: "Core access for people who want basic digital healthcare support.",
       features: [
         "Basic AI symptom checker",
@@ -88,7 +95,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
         "The professional sets their consultation price",
         "The specialist sets their specialist price",
         "The provider sets their home care price",
-        "Unused consultation time is refunded",
+        "Unused consultation time is refunded on eligible bookings",
       ],
       highlights: [
         "Pay only when you need care",
@@ -109,6 +116,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       planCode: "professional_starter",
       name: "Starter",
       price: "Free",
+      freeOfCharge: true,
       description: "A simple way for verified healthcare professionals to join and earn.",
       features: [
         "Professional profile listed in patient search",
@@ -159,7 +167,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       price: "£299/month",
       priceCountries: ["GB"],
       priceUnavailable: "See your plan options",
-      description: "For active care organizations that need stronger staffing operations.",
+      description: "For active care organisations that need stronger staffing operations.",
       features: [
         "Unlimited shift posting",
         "Priority staff matching",
@@ -189,7 +197,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       // is written as a quote rather than a range because there is no
       // equivalent figure for Nigeria, and a pound range on a naira page is
       // the fault this page was just corrected for.
-      highlights: ["Setup and onboarding quoted for your organization"],
+      highlights: ["Setup and onboarding quoted for your organisation"],
       cta: "Book a demo",
       href: "/#contact",
     },
@@ -199,15 +207,15 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
 const trustItems = [
   "Secure payments",
   "Verified professionals",
-  "Built for healthcare compliance",
-  "Scalable for individuals and organizations",
+  "Designed to support healthcare compliance requirements",
+  "Scalable for individuals and organisations",
 ];
 
 const faqs = [
   {
     question: "What does Swift HELP charge for?",
     answer:
-      "Two things, both shown before you pay: a monthly plan for professionals and organizations who want one, and a commission on the final chargeable amount of each consultation. Patients pay only for the care they book.",
+      "Two things, both shown before you pay: a monthly plan for professionals and organisations who want one, and a commission on the final chargeable amount of each consultation. Patients pay only for the care they book.",
   },
   {
     question: "Do patients need a subscription?",
@@ -216,8 +224,10 @@ const faqs = [
   },
   {
     question: "How are professionals paid?",
-    answer:
-      "Payouts are released after the consultation is confirmed, less the commission for the plan you are on. Your transaction history shows the original payment, the chargeable amount, any unused-time refund, the commission and your net earning, line by line.",
+    answer: [
+      "Earnings are calculated after a consultation is completed and confirmed, less the applicable platform commission. Available earnings are paid to your registered bank account through scheduled weekly payouts, subject to payment processing and verification requirements.",
+      "Your transaction history shows the original payment, final chargeable amount, any refund, platform commission and net earnings.",
+    ],
   },
   {
     question: "What happens to time we do not use?",
@@ -266,9 +276,49 @@ function readCountry(): string {
   return cookie.toUpperCase() === "UK" ? "GB" : cookie.toUpperCase();
 }
 
+/**
+ * The currency a visitor in this country would be billed in.
+ *
+ * Taken from whatever the backend publishes for the country, because that is
+ * the currency checkout will actually charge in. The map is only for the case
+ * where the pricing call has not answered yet or has failed.
+ */
+const CURRENCY_BY_COUNTRY: Record<string, string> = {
+  GB: "GBP",
+  NG: "NGN",
+};
+
+function currencyForCountry(country: string, pricing: PublicPricing | null) {
+  const published =
+    pricing?.professionals[0]?.currency ??
+    pricing?.organizations[0]?.currency ??
+    pricing?.patients[0]?.currency;
+  return published ?? CURRENCY_BY_COUNTRY[country] ?? "GBP";
+}
+
+/**
+ * Nothing, written as money.
+ *
+ * A free plan still has a price, and it belongs in the currency the visitor
+ * would pay in anywhere else on the page. Quoting a zero in pounds to someone
+ * who would be charged in naira is the same fault as quoting them a pound
+ * figure for a paid plan.
+ */
+function formatZeroPrice(currency: string) {
+  try {
+    return new Intl.NumberFormat("en-GB", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(0);
+  } catch {
+    return `${currency} 0`;
+  }
+}
+
 /** A price in the currency it will actually be charged in. */
 function formatMonthlyPrice(minor: number, currency: string) {
-  if (minor <= 0) return "Free";
+  if (minor <= 0) return formatZeroPrice(currency);
   const major = minor / 100;
   try {
     const formatted = new Intl.NumberFormat("en-GB", {
@@ -298,10 +348,11 @@ function applyPricing(
   plans: PricingPlan[],
   priced: PublicPricingPlan[],
   country: string,
+  currency: string,
 ): AudienceState {
   if (!priced.length) {
     return {
-      plans: plans.map((plan) => withCountryPrice(plan, country)),
+      plans: plans.map((plan) => withCountryPrice(plan, country, currency)),
       priced: false,
     };
   }
@@ -313,7 +364,7 @@ function applyPricing(
   return {
     plans: plans.map((plan) => {
       const match = plan.planCode ? byCode.get(plan.planCode) : undefined;
-      if (!match) return withCountryPrice(plan, country);
+      if (!match) return withCountryPrice(plan, country, currency);
       return {
         ...plan,
         price: formatMonthlyPrice(match.monthlyPriceMinor, match.currency),
@@ -330,7 +381,12 @@ function applyPricing(
  * A written price is shown only in the countries it is true for. Elsewhere
  * the card says so rather than quoting a figure nobody would be charged.
  */
-function withCountryPrice(plan: PricingPlan, country: string): PricingPlan {
+function withCountryPrice(
+  plan: PricingPlan,
+  country: string,
+  currency: string,
+): PricingPlan {
+  if (plan.freeOfCharge) return { ...plan, price: formatZeroPrice(currency) };
   if (!plan.priceCountries?.length) return plan;
   if (plan.priceCountries.includes(country)) return plan;
   return { ...plan, price: plan.priceUnavailable ?? "Shown at checkout" };
@@ -531,7 +587,12 @@ export function PricingPage() {
   const { plans, priced } = useMemo(() => {
     const written = pricingPlans[audience];
     const fromBackend = pricing ? pricing[audience] : [];
-    const state = applyPricing(written, fromBackend, country);
+    const state = applyPricing(
+      written,
+      fromBackend,
+      country,
+      currencyForCountry(country, pricing),
+    );
     return {
       plans: state.plans.map((plan) => resolvePlanCta(plan, audience, viewer)),
       priced: state.priced,
@@ -561,8 +622,8 @@ export function PricingPage() {
                 Simple, Transparent Pricing for Modern Healthcare Access
               </h1>
               <p className="mt-6 max-w-[760px] text-[24px] font-light leading-8 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:mt-4 max-[767px]:text-[16px] max-[767px]:leading-6">
-                Whether you are a patient, healthcare professional, or organization,
-                Swift HELP scales with your needs.
+                Whether you are a patient, healthcare professional, or
+                organisation, Swift HELP scales with your needs.
               </p>
               {viewer.role ? (
                 <Link
@@ -585,8 +646,8 @@ export function PricingPage() {
                     "Book and pay per consultation, with the price shown before checkout and unused time refunded.",
                   ],
                   [
-                    "Optional monthly plans",
-                    "Patients, professionals and organizations can choose a plan for more support and lower costs. Nobody has to.",
+                    "Flexible access and monthly plans",
+                    "Patients can create a free account and pay for care whenever they need it. Healthcare professionals and organisations can choose from plans designed to support their practice and operational needs.",
                   ],
                   [
                     "A clear commission",
@@ -614,8 +675,7 @@ export function PricingPage() {
                 Choose your access
               </h2>
               <p className="mt-3 max-w-[560px] text-[21px] font-light leading-7 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:text-[15px] max-[767px]:leading-6">
-                Use the toggle to keep patient, professional, and organization
-                pricing clear.
+                Explore pricing tailored to your healthcare needs.
               </p>
             </div>
             <div className="grid w-full max-w-[560px] grid-cols-3 rounded-[45px] border border-[#dbeafe] bg-white p-1 shadow-[0_10px_35px_rgba(30,136,229,0.10)] max-[767px]:max-w-none">
@@ -692,9 +752,14 @@ export function PricingPage() {
                 Swift HELP Partner Network
               </h2>
               <p className="mt-5 text-[20px] font-light leading-7 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:text-[15px] max-[767px]:leading-6">
-                Invite the people and organizations you think Swift HELP would
-                help. When they join and are verified, you earn a reward, and
-                you can see and withdraw what you have earned at any time.
+                Invite people and organisations who could benefit from Swift
+                HELP. Earn rewards for eligible referrals and track your
+                progress, rewards and available balance directly from your
+                account.
+              </p>
+              <p className="mt-4 text-[20px] font-light leading-7 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:text-[15px] max-[767px]:leading-6">
+                Withdraw eligible rewards in accordance with the Partner
+                Network terms and payout requirements.
               </p>
               <Link
                 href="/partner-network"
@@ -710,7 +775,7 @@ export function PricingPage() {
                   Open to everyone
                 </h3>
                 <p className="mt-3 text-[15px] font-light leading-6 tracking-[-0.05em] text-slate-700">
-                  Patients, professionals and organizations all have a referral
+                  Patients, professionals and organisations all have a referral
                   code and a Referrals section in their account. There is
                   nothing to apply for and nothing to pay.
                 </p>
@@ -739,9 +804,14 @@ export function PricingPage() {
                 <h3 className="text-[22px] font-semibold leading-8 tracking-[-0.05em] text-slate-950">
                   {faq.question}
                 </h3>
-                <p className="mt-3 text-[16px] font-light leading-6 tracking-[-0.05em] text-slate-700">
-                  {faq.answer}
-                </p>
+                {(Array.isArray(faq.answer) ? faq.answer : [faq.answer]).map((paragraph) => (
+                  <p
+                    key={paragraph}
+                    className="mt-3 text-[16px] font-light leading-6 tracking-[-0.05em] text-slate-700"
+                  >
+                    {paragraph}
+                  </p>
+                ))}
               </article>
             ))}
           </div>

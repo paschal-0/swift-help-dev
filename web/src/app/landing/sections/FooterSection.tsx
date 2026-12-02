@@ -67,7 +67,7 @@ export function FooterSection() {
                 href="/#faq"
                 className="text-[21px] font-medium leading-8 tracking-[-0.05em] transition duration-200 hover:text-[#60a5fa] active:scale-[0.98] max-[767px]:text-[14px] max-[767px]:leading-[18px]"
               >
-                FAQ&apos;s
+                FAQs
               </Link>
               <a
                 href="#"
@@ -139,7 +139,7 @@ export function FooterSection() {
         </div>
 
         <p className="mt-10 px-6 text-[16px] font-medium leading-6 tracking-[-0.05em] text-white max-[767px]:mt-6 max-[767px]:px-3 max-[767px]:text-[11px] max-[767px]:leading-[13px]">
-          @2026. all rights reserved
+          &copy; 2026 Swift HELP. All rights reserved.
         </p>
       </div>
     </footer>
