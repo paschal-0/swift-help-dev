@@ -375,7 +375,7 @@ export function ProfessionalHelpPage() {
           transition={{ duration: 0.18, ease: "easeOut" }}
           className="rounded-[12px] bg-[#F8FAFC] px-4 pb-4 pt-4 sm:px-[22px] sm:pb-6 sm:pt-6 xl:px-[29px] xl:pb-8"
         >
-          <h2 className="text-[18px] font-medium leading-[23px] tracking-[-0.07em] text-[#334155]">FAQ&apos;s</h2>
+          <h2 className="text-[18px] font-medium leading-[23px] tracking-[-0.07em] text-[#334155]">FAQs</h2>
 
           <div className="mt-5 space-y-4 sm:mt-8 sm:space-y-6">
             {visibleFaqs.length ? (

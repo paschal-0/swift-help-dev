@@ -141,8 +141,12 @@ export function FooterSection() {
           </div>
         </div>
 
+        {/* The year was written into the page, so every January the whole
+            site would have claimed copyright in the year before. It is read
+            at render instead. The footer is a server component, so this is
+            the server's year and no two visitors disagree about it. */}
         <p className="mt-10 px-6 text-[16px] font-medium leading-6 tracking-[-0.05em] text-white max-[767px]:mt-6 max-[767px]:px-3 max-[767px]:text-[11px] max-[767px]:leading-[13px]">
-          &copy; 2026 Swift HELP. All rights reserved.
+          &copy; {new Date().getFullYear()} Swift HELP. All rights reserved.
         </p>
       </div>
     </footer>

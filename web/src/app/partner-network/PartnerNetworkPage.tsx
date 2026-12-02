@@ -26,16 +26,16 @@ const steps = [
     body: "Every Swift HELP account has a referral code and a link. You will find both in the Referrals section of your dashboard, ready to send or post.",
   },
   {
-    title: "They join and are verified",
-    body: "Your reward is earned when the person or organization you invited completes signup and passes verification. A referral that never completes earns nothing.",
+    title: "They join and qualify",
+    body: "A reward is earned when the person or organisation you invited completes signup and meets the applicable eligibility and qualifying activity requirements. A referral that does not qualify earns nothing.",
   },
   {
-    title: "Your reward is credited",
-    body: "The reward appears against that referral in your Referrals list, in your own currency, with the date and the person it came from.",
+    title: "Any reward is credited",
+    body: "A reward that has been earned appears against that referral in your Referrals list, in your own currency, with the date and the person it came from.",
   },
   {
-    title: "Withdraw when you want",
-    body: "Referral earnings sit in a withdrawable balance. You choose when to withdraw, to the same payout details your account already uses.",
+    title: "Withdraw an available balance",
+    body: "Rewards that have been earned build an available balance, withdrawn to the payout details your account already uses and subject to the applicable withdrawal conditions.",
   },
 ];
 
@@ -46,11 +46,11 @@ const whoCanJoin = [
   },
   {
     title: "Healthcare professionals",
-    body: "Verified professionals can invite colleagues and the organizations they work with, alongside taking bookings as usual.",
+    body: "Verified professionals can invite colleagues and the organisations they work with, alongside taking bookings as usual.",
   },
   {
-    title: "Organizations",
-    body: "Care organizations can invite the professionals they work with and other facilities in their group.",
+    title: "Organisations",
+    body: "Care organisations can invite the professionals they work with and other facilities in their group.",
   },
 ];
 
@@ -61,7 +61,7 @@ const rewardFacts = [
   },
   {
     title: "Different referrals, different rewards",
-    body: "Inviting a patient, a professional and an organization are rewarded at separate rates, because they take different amounts of effort.",
+    body: "Inviting a patient, a professional and an organisation are rewarded at separate rates, because they take different amounts of effort.",
   },
   {
     title: "Priced for where you are",
@@ -77,8 +77,9 @@ const rules = [
   "Invite people who would genuinely benefit. Referring yourself, or creating accounts to refer, earns nothing and can close your partner access.",
   "Describe Swift HELP accurately. Do not promise clinical outcomes, and do not present Swift HELP as a replacement for emergency care.",
   "Do not send unsolicited bulk messages, and follow the rules of any platform you post on.",
-  "A reward is earned once per completed, verified referral. A referral that is reversed or refunded can be reversed too.",
-  "Reward rates can change. The rate shown in your dashboard when a referral completes is the rate it earns.",
+  "A reward is earned once per qualifying referral. A referral that is reversed or refunded can be reversed too.",
+  "Reward rates can change. The rate shown in your dashboard when a referral qualifies is the rate it earns.",
+  "Rewards, tier progression and withdrawals follow the Partner Network terms and the applicable withdrawal conditions.",
 ];
 
 export function PartnerNetworkPage() {
@@ -123,10 +124,11 @@ export function PartnerNetworkPage() {
                 Help someone find care. Earn something for it.
               </h1>
               <p className="mt-6 max-w-[760px] text-[24px] font-light leading-8 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:mt-4 max-[767px]:text-[16px] max-[767px]:leading-6">
-                Invite the people and organizations you think Swift HELP would
-                help. When they join and are verified, you are rewarded - and
-                you can see every referral, every reward and your balance in
-                your own account.
+                Invite people and organisations who could benefit from Swift
+                HELP. Earn rewards when your referrals meet the applicable
+                eligibility and qualifying activity requirements. Track your
+                rewards, tier progression and available balance directly from
+                your account.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link
@@ -150,10 +152,10 @@ export function PartnerNetworkPage() {
               </p>
               <div className="mt-5 space-y-4">
                 {[
-                  ["Free to join", "No application, no fee, no minimum."],
-                  ["Open to every account", "Patients, professionals and organizations alike."],
-                  ["Paid on verified signups", "A referral earns when it completes, not when it is sent."],
-                  ["Withdraw on your terms", "Your balance is yours to take out when you choose."],
+                  ["Free to join", "No application and no joining fee."],
+                  ["Open to every account", "Patients, professionals and organisations alike."],
+                  ["Rewards on qualifying activity", "A referral earns when it meets the applicable eligibility and qualifying activity requirements, not when it is sent."],
+                  ["Withdrawals", "Withdrawals are subject to the applicable withdrawal conditions."],
                 ].map(([label, text]) => (
                   <div key={label} className="border-l-4 border-[#1e88e5] pl-4">
                     <p className="font-semibold tracking-[-0.05em] text-slate-950">{label}</p>
@@ -203,7 +205,8 @@ export function PartnerNetworkPage() {
             <p className="mt-3 max-w-[760px] text-[18px] font-light leading-7 tracking-[-0.05em] text-slate-700">
               Anybody with a Swift HELP account, in any country Swift HELP
               operates in. You need a verified account and payout details to
-                withdraw what you earn.
+              withdraw an available balance, and withdrawals are subject to the
+              applicable withdrawal conditions.
             </p>
             <div className="mt-10 grid gap-6 lg:grid-cols-3">
               {whoCanJoin.map((item) => (
@@ -233,8 +236,8 @@ export function PartnerNetworkPage() {
             <p className="mt-3 max-w-[760px] text-[18px] font-light leading-7 tracking-[-0.05em] text-slate-700">
               Reward amounts are set for your region and your tier, and are
               shown in your Referrals dashboard in your own currency. They are
-              read from the live settings rather than printed here, so what you
-              see is what you will be paid.
+              read from the live settings rather than printed here, so the
+              amounts you see are the ones that apply to your account.
             </p>
             <div className="mt-10 grid gap-6 md:grid-cols-2">
               {rewardFacts.map((item) => (
