@@ -86,7 +86,11 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       name: "Free Account",
       price: "Free",
       freeOfCharge: true,
-      description: "Core access for people who want basic digital healthcare support.",
+      // The wording the business approved for patient pricing, used as it was
+      // written. "Core access for people who want basic digital healthcare
+      // support" said less in more words and never mentioned the two things a
+      // patient wants to know.
+      description: "Free to join. Pay only when you book care.",
       features: [
         "Basic AI symptom checker - informational guidance, not a diagnosis",
         "Browse healthcare professionals",
