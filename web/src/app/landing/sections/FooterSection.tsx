@@ -28,7 +28,11 @@ export function FooterSection() {
             <span>SwiftHelp</span>
           </div>
 
-          <div className="grid grid-cols-3 gap-8 max-[1100px]:col-span-1 max-[1100px]:grid-cols-3 max-[1100px]:grid-cols-2 max-[767px]:grid-cols-1 max-[767px]:gap-6">
+          {/* Two columns on a phone rather than one. Stacked, these eleven
+              links ran the footer to most of a screen on their own, which an
+              acceptance review picked up. The `max-[1100px]:grid-cols-3` that
+              used to sit here was dead: the rule after it overrode it. */}
+          <div className="grid grid-cols-3 gap-8 max-[1100px]:col-span-1 max-[1100px]:grid-cols-2 max-[767px]:grid-cols-2 max-[767px]:gap-x-4 max-[767px]:gap-y-5">
             <div className="flex flex-col gap-[11px] max-[767px]:gap-2">
               <Link
                 href="/#home"
@@ -89,13 +93,12 @@ export function FooterSection() {
               </Link>
             </div>
 
-            <div className="flex flex-col gap-[11px] max-[767px]:gap-2">
-              <a
-                href="#"
-                className="text-[21px] font-medium leading-8 tracking-[-0.05em] transition duration-200 hover:text-[#60a5fa] active:scale-[0.98] max-[767px]:text-[14px] max-[767px]:leading-[18px]"
-              >
+            {/* On a phone this is one line - the label and the icons beside
+                it - rather than a third stacked column. */}
+            <div className="flex flex-col gap-[11px] max-[767px]:col-span-2 max-[767px]:flex-row max-[767px]:items-center max-[767px]:gap-3">
+              <span className="text-[21px] font-medium leading-8 tracking-[-0.05em] max-[767px]:text-[14px] max-[767px]:leading-[18px]">
                 Follow us
-              </a>
+              </span>
               <div className="flex items-center gap-2">
                 {socialIcons.map((icon) => (
                   <a

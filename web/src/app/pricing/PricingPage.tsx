@@ -35,6 +35,15 @@ type PricingPlan = {
   cta: string;
   href: string;
   featured?: boolean;
+  /**
+   * What the badge on a featured card says.
+   *
+   * It used to say "Most relevant" on every featured plan, which was a claim
+   * about the reader rather than the plan: Pro is not the most relevant plan
+   * for a professional who has not yet seen a patient, and Growth is not the
+   * most relevant plan for a small clinic. Each card now says who it suits.
+   */
+  badge?: string;
 };
 
 const audienceLabels: Record<Audience, string> = {
@@ -104,6 +113,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       cta: "Book a consultation",
       href: "/patient-platform/appointments/book",
       featured: true,
+      badge: "Free to join",
     },
     // The Premium patient plan is not on sale. It was advertised here at a
     // price that existed in no plan on the system, and none of the benefits
@@ -117,10 +127,13 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       name: "Starter",
       price: "Free",
       freeOfCharge: true,
-      description: "A simple way for verified healthcare professionals to join and earn.",
+      description:
+        "Everything you need to start receiving bookings and earning on Swift HELP.",
       features: [
-        "Professional profile listed in patient search",
-        "Booking, scheduling and secure payouts",
+        "Commission on the final chargeable consultation amount",
+        "Professional profile visible in eligible patient searches",
+        "Appointment booking and scheduling",
+        "Secure professional payouts",
         "Consultation earnings and transaction history",
       ],
       cta: "Join as a Professional",
@@ -132,9 +145,14 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       price: "£29/month",
       priceCountries: ["GB"],
       priceUnavailable: "See your plan options",
-      description: "A lower commission and higher placement for professionals seeing regular bookings.",
+      description:
+        "Designed for healthcare professionals looking to grow their practice, reduce consultation commission and enhance their visibility within clinically suitable patient search results.",
       features: [
-        "Listed above Starter professionals in patient search, shown as promoted",
+        "A lower commission on the final chargeable consultation amount",
+        // Not "listed above Starter professionals". Search ranks the better
+        // clinical match first and lets Pro decide the order only among
+        // professionals who matched equally well.
+        "Enhanced visibility among equally clinically suitable professionals, clearly labelled as Promoted",
         "Repeat patient, cancellation rate and busiest times analytics",
         "Earnings trends over the last six months",
         "Everything in Starter",
@@ -142,6 +160,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       cta: "Join and start on Pro",
       href: "/get-started/create-account?role=professional&plan=pro",
       featured: true,
+      badge: "For growing practices",
     },
   ],
   organizations: [
@@ -151,12 +170,17 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       price: "£99/month",
       priceCountries: ["GB"],
       priceUnavailable: "See your plan options",
-      description: "For teams starting with shift posting and basic professional matching.",
+      description:
+        "For a single facility posting shifts and settling its staffing costs weekly.",
       features: [
-        "Post shifts",
-        "Access professional pool",
-        "Basic matching",
-        "Up to 3 admin users",
+        "A staffing service fee, charged only on shifts actually worked",
+        "Shift posting and management",
+        "Verification status shown for every professional",
+        "Applicant management",
+        "Staffing dashboard",
+        "Shift tracking from accepted to completed",
+        "Weekly staffing settlement, with no wallet to preload",
+        "Single-facility support",
       ],
       cta: "Start hiring",
       href: "/get-started/create-account?role=organisation&plan=starter",
@@ -167,29 +191,39 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       price: "£299/month",
       priceCountries: ["GB"],
       priceUnavailable: "See your plan options",
-      description: "For active care organisations that need stronger staffing operations.",
+      description:
+        "Designed for growing healthcare organisations that require regular staffing support and want to reduce their staffing service costs through a lower commission rate.",
+      // Priority staff matching, a workforce dashboard, an AI operational
+      // assistant and an admin seat allowance were all advertised here and
+      // none of them exists in the platform. What a Growth plan actually
+      // changes is the staffing fee and the weekly credit limit.
       features: [
-        "Unlimited shift posting",
-        "Priority staff matching",
-        "Workforce dashboard",
-        "Basic analytics",
-        "AI operational intelligence assistant",
-        "Up to 10 admin users",
+        "A lower staffing service fee than Starter",
+        "Everything in Starter",
+        "The saving grows with the number of shifts you fill",
+        "A higher weekly shift credit limit for regular staffing",
       ],
       cta: "Upgrade to Growth",
       href: "/get-started/create-account?role=organisation&plan=growth",
       featured: true,
+      badge: "Best for high-volume staffing",
     },
     {
       name: "Enterprise",
       price: "Custom pricing",
-      description: "For multi-location healthcare groups with advanced integration needs.",
+      description:
+        "For multi-location healthcare groups. Scoped, quoted and built for your organisation under contract.",
+      // None of these is a switch that flips on when an Enterprise plan is
+      // bought - there is no multi-location model, no API programme and no
+      // seat allowance in the platform today. They are written as what a
+      // contract can cover rather than as what the plan includes, which is
+      // the distinction the acceptance review asked for.
       features: [
         "Multi-location support",
         "Advanced analytics",
         "AI workflow support",
         "API integrations",
-        "Dedicated account manager",
+        "Dedicated account management",
         "Custom workflows",
         "Admin seats sized to need",
       ],
@@ -197,7 +231,10 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       // is written as a quote rather than a range because there is no
       // equivalent figure for Nigeria, and a pound range on a naira page is
       // the fault this page was just corrected for.
-      highlights: ["Setup and onboarding quoted for your organisation"],
+      highlights: [
+        "These are capabilities a contract can cover, not features switched on at checkout. What your organisation gets is agreed in scoping.",
+        "Setup and onboarding quoted for your organisation",
+      ],
       cta: "Book a demo",
       href: "/#contact",
     },
@@ -236,13 +273,54 @@ const faqs = [
   },
   {
     question: "Does paying for Pro put a professional ahead of a better match?",
-    answer:
-      "No. Clinical suitability and patient safety take precedence over paid search placement. Specialisation, consultation type, location and verification decide who is shown at all; a Pro subscription only affects the order of the professionals who already match, and those listings are labelled Promoted.",
+    answer: [
+      "No. Specialisation, consultation type, location and verification decide who is shown at all, and how closely each professional matches what you searched for decides the order they are shown in.",
+      "A Pro subscription settles the order only among professionals who matched equally well, and those listings are labelled Promoted. It cannot move a less suitable professional above a more suitable one.",
+    ],
   },
   {
     question: "Are there hidden fees?",
     answer:
       "No. Consultation prices, plan prices and commission rates are shown in full before checkout, and every settled consultation keeps the rate it was charged at.",
+  },
+  {
+    question: "How does weekly staffing settlement work for organisations?",
+    answer: [
+      "Each billing week runs Monday to Sunday. Shifts your organisation completed in a week are gathered into one invoice for that week, covering the pay for the slots actually worked plus the staffing service fee on those slots.",
+      "Where a payment method is on file the invoice is charged automatically. Your staffing costs, service fees and any outstanding balance are listed separately from your subscription, so the two are never mixed up.",
+    ],
+  },
+  {
+    question: "Do organisations need to fund a wallet before posting shifts?",
+    answer:
+      "No. There is nothing to preload. Each plan carries a weekly shift credit limit, and shifts are posted against it and settled in the following week's invoice. Posting is only blocked where a shift would take you past that limit, or where a previous week's invoice is still unpaid after its grace period.",
+  },
+  {
+    question: "When is the staffing service fee charged?",
+    answer:
+      "On the weekly invoice, and only for shifts actually worked. The fee follows the slots that were completed, so a shift that was half filled carries half the fee and a shift nobody worked carries none. Cancelling a shift releases the credit it had reserved.",
+  },
+  {
+    question: "What happens when a professional does not work a shift?",
+    answer:
+      "A professional who declines an offer never takes the slot, and it stays open for someone else. Where an accepted shift is not worked it is recorded as missed, the slot reopens and the shift returns to open or partly filled. Either way your organisation is billed only for the slots actually worked.",
+  },
+  {
+    question: "Can an organisation change plan?",
+    answer:
+      "Yes, from your subscription settings. An upgrade is charged for the part of the current period that remains and takes effect immediately, including the lower staffing fee and the higher credit limit. A downgrade is recorded and applied when the period you have already paid for ends, so nothing you have paid for is lost.",
+  },
+  {
+    question: "Are plan prices inclusive of applicable taxes?",
+    answer:
+      "Yes. Swift HELP advertises tax-inclusive prices, so nothing is added at checkout. Where a tax applies in your country and Swift HELP is registered to charge it, it is shown as part of the price on your invoice rather than added on top of it.",
+  },
+  {
+    question: "How are healthcare professionals verified?",
+    answer: [
+      "Every professional uploads their registration and identity documents, which Swift HELP reviews before approving the account.",
+      "Only an approved professional appears in patient search. In the organisation staffing pool every professional is listed with their verification status shown, so your organisation can see it before offering a shift.",
+    ],
   },
 ];
 
@@ -297,6 +375,36 @@ function currencyForCountry(country: string, pricing: PublicPricing | null) {
 }
 
 /**
+ * An amount in the currency it will actually be charged in.
+ *
+ * `narrowSymbol` is what puts a naira sign on the Nigerian page. The default
+ * display gives en-GB a bare "NGN 75,000" while writing "£75,000" for the
+ * same figure in pounds, which reads to a Nigerian visitor as the less
+ * finished of the two pages. It is requested first and the plain symbol is
+ * the fallback, because an engine old enough not to know the option throws
+ * rather than ignoring it.
+ */
+function formatCurrency(major: number, currency: string) {
+  const options: Intl.NumberFormatOptions = {
+    style: "currency",
+    currency,
+    maximumFractionDigits: major % 1 === 0 ? 0 : 2,
+  };
+  try {
+    return new Intl.NumberFormat("en-GB", {
+      ...options,
+      currencyDisplay: "narrowSymbol",
+    }).format(major);
+  } catch {
+    try {
+      return new Intl.NumberFormat("en-GB", options).format(major);
+    } catch {
+      return `${currency} ${major}`;
+    }
+  }
+}
+
+/**
  * Nothing, written as money.
  *
  * A free plan still has a price, and it belongs in the currency the visitor
@@ -305,31 +413,13 @@ function currencyForCountry(country: string, pricing: PublicPricing | null) {
  * figure for a paid plan.
  */
 function formatZeroPrice(currency: string) {
-  try {
-    return new Intl.NumberFormat("en-GB", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 0,
-    }).format(0);
-  } catch {
-    return `${currency} 0`;
-  }
+  return formatCurrency(0, currency);
 }
 
 /** A price in the currency it will actually be charged in. */
 function formatMonthlyPrice(minor: number, currency: string) {
   if (minor <= 0) return formatZeroPrice(currency);
-  const major = minor / 100;
-  try {
-    const formatted = new Intl.NumberFormat("en-GB", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: major % 1 === 0 ? 0 : 2,
-    }).format(major);
-    return `${formatted}/month`;
-  } catch {
-    return `${currency} ${major}/month`;
-  }
+  return `${formatCurrency(minor / 100, currency)}/month`;
 }
 
 type AudienceState = {
@@ -463,9 +553,9 @@ function PlanCard({ plan }: { plan: PricingPlan }) {
         plan.featured ? "border-[#1565c0] ring-2 ring-[#d5ecff]" : "border-[#dbeafe]"
       }`}
     >
-      {plan.featured ? (
-        <span className="mb-5 w-fit rounded-full bg-[#e3f2fd] px-4 py-2 text-[12px] font-semibold uppercase text-[#1565c0]">
-          Most relevant
+      {plan.featured && plan.badge ? (
+        <span className="mb-5 w-fit rounded-full bg-[#e3f2fd] px-4 py-2 text-[12px] font-semibold uppercase leading-4 text-[#1565c0]">
+          {plan.badge}
         </span>
       ) : null}
       <h2 className="m-0 text-[24px] font-semibold leading-8 tracking-[-0.05em] text-slate-950 max-[767px]:text-[20px]">
@@ -497,9 +587,15 @@ function PlanCard({ plan }: { plan: PricingPlan }) {
         </div>
       ) : null}
 
+      {/* The button used to sit tight against the last feature on any card
+          the grid did not have to stretch, which on a phone put a call to
+          action a line below the last tick. The space is padding on the
+          wrapper rather than on the button, so the button's own height is
+          unchanged. */}
+      <div className="mt-auto pt-8 max-[767px]:pt-6">
       <Link
         href={plan.href}
-        className={`mt-auto inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-[45px] px-5 py-3 text-center text-[18px] font-medium tracking-[-0.05em] transition max-[767px]:text-[16px] ${
+        className={`inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-[45px] px-5 py-3 text-center text-[18px] font-medium tracking-[-0.05em] transition max-[767px]:text-[16px] ${
           plan.featured
             ? // White on a darker blue, so the label is readable on a phone
               // in daylight. The old pale-blue-on-light-blue was below the
@@ -511,6 +607,7 @@ function PlanCard({ plan }: { plan: PricingPlan }) {
         <span className="min-w-0">{plan.cta}</span>
         <span aria-hidden="true">-&gt;</span>
       </Link>
+      </div>
     </article>
   );
 }
@@ -647,7 +744,7 @@ export function PricingPage() {
                   ],
                   [
                     "Flexible access and monthly plans",
-                    "Patients enjoy free access and pay only when booking care. Healthcare professionals and organisations can choose from available plans designed to support their needs and reduce applicable service fees.",
+                    "Patients enjoy free access and pay only when booking care. Healthcare professionals and organisations can choose from available plans designed to support their practice and operational needs.",
                   ],
                   [
                     "A clear commission",
@@ -799,22 +896,45 @@ export function PricingPage() {
 
       <section className="bg-[#e3f2fd] py-[72px] max-[767px]:py-12">
         <div className={containerClass}>
-          <div className="grid gap-5 px-6 max-[767px]:px-2 lg:grid-cols-2">
-            {faqs.map((faq) => (
-              <article key={faq.question} className="rounded-[8px] bg-white p-6 shadow-[0_12px_35px_rgba(30,136,229,0.10)]">
-                <h3 className="text-[22px] font-semibold leading-8 tracking-[-0.05em] text-slate-950">
-                  {faq.question}
-                </h3>
-                {(Array.isArray(faq.answer) ? faq.answer : [faq.answer]).map((paragraph) => (
-                  <p
-                    key={paragraph}
-                    className="mt-3 text-[16px] font-light leading-6 tracking-[-0.05em] text-slate-700"
-                  >
-                    {paragraph}
-                  </p>
-                ))}
-              </article>
-            ))}
+          {/* Collapsed by default. Thirteen answers laid out open ran to
+              several phone screens of text between the plans and the rest of
+              the page, so the questions are a list to scan and the answer is
+              a tap away. Native <details>, so it works without JavaScript and
+              a browser's own find-in-page can still reach the answers. */}
+          <div className="mx-auto max-w-[880px] px-6 max-[767px]:px-2">
+            <h2 className="m-0 text-[42px] font-semibold leading-[46px] tracking-[-0.05em] text-black max-[767px]:text-[30px] max-[767px]:leading-9">
+              Frequently asked questions
+            </h2>
+            <div className="mt-8 space-y-3 max-[767px]:mt-6">
+              {faqs.map((faq) => (
+                <details
+                  key={faq.question}
+                  className="group overflow-hidden rounded-[8px] bg-white shadow-[0_12px_35px_rgba(30,136,229,0.10)]"
+                >
+                  <summary className="flex cursor-pointer list-none items-start justify-between gap-4 p-5 text-[18px] font-semibold leading-7 tracking-[-0.05em] text-slate-950 transition hover:bg-[#f4fbff] max-[767px]:p-4 max-[767px]:text-[16px] max-[767px]:leading-6 [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0">{faq.question}</span>
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#e3f2fd] text-[15px] font-semibold text-[#1565c0] transition-transform duration-200 group-open:rotate-45"
+                    >
+                      +
+                    </span>
+                  </summary>
+                  <div className="px-5 pb-5 max-[767px]:px-4 max-[767px]:pb-4">
+                    {(Array.isArray(faq.answer) ? faq.answer : [faq.answer]).map(
+                      (paragraph) => (
+                        <p
+                          key={paragraph}
+                          className="mt-2 text-[16px] font-light leading-6 tracking-[-0.05em] text-slate-700"
+                        >
+                          {paragraph}
+                        </p>
+                      ),
+                    )}
+                  </div>
+                </details>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -828,9 +948,11 @@ export function PricingPage() {
                 paid search placement.
               </span>{" "}
               Specialisation, consultation type, location and verification
-              decide which professionals a patient sees. A Pro subscription
-              changes the order of those already shown, never who is shown, and
-              a promoted listing says so on its face.
+              decide which professionals a patient sees, and how well each one
+              matches decides the order they are seen in. A Pro subscription
+              settles the order only among professionals who match equally
+              well. It can never lift a less suitable professional above a
+              more suitable one. Promoted listings are clearly labelled.
             </p>
           </div>
         </div>
