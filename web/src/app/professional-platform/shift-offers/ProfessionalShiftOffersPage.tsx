@@ -429,6 +429,7 @@ export function ProfessionalShiftOffersPage() {
   const [sortMode, setSortMode] = useState<ShiftSortMode>("newest");
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
   const [offers, setOffers] = useState<ShiftOffer[]>([]);
+  const [withheldReason, setWithheldReason] = useState<string | null>(null);
   const [acceptedShifts, setAcceptedShifts] = useState<AcceptedShiftCard[]>([]);
 
   const query = searchText.trim().toLowerCase();
@@ -441,6 +442,7 @@ export function ProfessionalShiftOffersPage() {
         const data = await listProfessionalShiftOffers();
         if (!cancelled) {
           setOffers(data.offers.map(mapBackendShiftOffer));
+          setWithheldReason(data.offersWithheldReason ?? null);
           setAcceptedShifts(
             (data.acceptedAssignments ?? [])
               .filter((assignment) =>
@@ -705,14 +707,18 @@ export function ProfessionalShiftOffersPage() {
         ))}
       </div>
 
+      {/* An unverified account sees nothing to apply for. Saying so beats an
+          empty list that looks like a quiet week. */}
       {visibleOffers.length === 0 ? (
         <div className="mt-10 rounded-[12px] bg-[#F8FAFC] px-6 py-12 text-center shadow-[0_10px_30px_rgba(148,163,184,0.12)]">
           <p className="text-[18px] font-medium leading-7 tracking-[-0.05em] text-[#334155]">
-            No shift offers match the current filters.
+            {withheldReason
+              ? "No shifts are available to you yet."
+              : "No shift offers match the current filters."}
           </p>
           <p className="mt-2 text-[15px] font-normal leading-6 tracking-[-0.04em] text-[#94A3B8]">
-            Clear the filters or change the search term to see more
-            opportunities.
+            {withheldReason ??
+              "Clear the filters or change the search term to see more opportunities."}
           </p>
         </div>
       ) : null}

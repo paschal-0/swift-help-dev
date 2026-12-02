@@ -179,7 +179,7 @@ const pricingPlans: Record<Audience, PricingPlan[]> = {
       features: [
         "A staffing service fee, charged only on shifts actually worked",
         "Shift posting and management",
-        "Verification status shown for every professional",
+        "Shifts offered only to verified healthcare professionals",
         "Applicant management",
         "Staffing dashboard",
         "Shift tracking from accepted to completed",
@@ -323,7 +323,7 @@ const faqs = [
     question: "How are healthcare professionals verified?",
     answer: [
       "Every professional uploads their registration and identity documents, which Swift HELP reviews before approving the account.",
-      "Only an approved professional appears in patient search. In the organisation staffing pool every professional is listed with their verification status shown, so your organisation can see it before offering a shift.",
+      "Only an approved professional appears in patient search, and only an approved professional is shown a shift offer or can accept one. The organisation staffing directory shows every professional with their verification status, so you can see where somebody has got to.",
     ],
   },
 ];

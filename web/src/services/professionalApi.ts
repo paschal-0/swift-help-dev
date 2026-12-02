@@ -1110,6 +1110,11 @@ export function cancelProfessionalConsultation(
 export function listProfessionalShiftOffers() {
   return apiRequest<{
     offers: ShiftOffer[];
+    /**
+     * Why there are no offers, when the reason is the professional rather
+     * than the filters: shifts are only offered to a verified account.
+     */
+    offersWithheldReason?: string | null;
     acceptedShifts: ProfessionalShift[];
     acceptedAssignments?: Array<{
       shift: ProfessionalShift;
