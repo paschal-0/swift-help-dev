@@ -2637,3 +2637,139 @@ export function updateAdminSupportPolicy(body: Partial<SupportPolicy>) {
     body: JSON.stringify(body),
   });
 }
+
+/**
+ * The referral programme as the business now defines it: rewards funded by the
+ * gross margin a referred customer actually generates, rather than paid on
+ * signup. Separate from the older `listAdminReferrals` view, which reports the
+ * signup-rate model still shown on the Referrals screen.
+ */
+export type ReferralCostModel = {
+  gatewayPercentage: number;
+  gatewayFixedMinor: number;
+  otherCostPercentageOfCommission: number;
+};
+
+export type ReferralMarket = {
+  countryCode: string;
+  currency: string;
+  payoutsEnabled: boolean;
+  qualifyingWindowDays: number;
+  holdingPeriodDays: number;
+  marginSharePercentage: number;
+  minimumWithdrawalMinor: number;
+  maxRewardMinor: Record<string, Record<string, number>>;
+  costModel: ReferralCostModel | null;
+  costModelConfigured: boolean;
+  /** Why this market may not be switched on. Empty means it may. */
+  activationBlockers: string[];
+};
+
+export type ReferralProgrammeView = {
+  countries: ReferralMarket[];
+  levelTitles: Record<string, string>;
+  levelRequirements: Array<{
+    level: number;
+    minReferrals: number;
+    minProfessionals: number;
+    minOrganisations: number;
+  }>;
+};
+
+export type ReferralRewardRow = {
+  id: string;
+  referrerUserId: string;
+  referredUserId: string;
+  category: string;
+  level: number;
+  countryCode: string | null;
+  currency: string | null;
+  status: string;
+  maxPotentialMinor: number;
+  accruedMinor: number;
+  attributableRevenueMinor: number;
+  attributableCostMinor: number;
+  registeredAt: string;
+  qualifiedAt: string | null;
+  windowEndsAt: string;
+  holdingEndsAt: string | null;
+  resolutionReason: string | null;
+  fraudRule: string | null;
+};
+
+export type ReferralRewardBreakdown = ReferralRewardRow & {
+  referrer: { id: string; name: string; email: string } | null;
+  referred: { id: string; name: string; email: string } | null;
+  ledger: {
+    marginSharePercentage?: number;
+    marginCapMinor?: number;
+    unfundedMinor?: number;
+    costModel?: ReferralCostModel | null;
+    note?: string;
+    counted?: Array<{
+      sourceId: string;
+      sourceType: string;
+      revenueMinor: number;
+      costMinor: number;
+      marginMinor: number;
+      settledAt: string;
+    }>;
+    excluded?: Array<{
+      sourceId: string;
+      sourceType: string;
+      revenueMinor: number;
+      costMinor: number;
+      marginMinor: number;
+      settledAt: string;
+      reason: string;
+    }>;
+  } | null;
+};
+
+export function getReferralProgramme() {
+  return apiRequest<ReferralProgrammeView>("/admin/referrals/config", {
+    method: "GET",
+  });
+}
+
+export function saveReferralProgramme(body: {
+  config: unknown;
+  confirmPayoutActivation?: boolean;
+}) {
+  return apiRequest<unknown>("/admin/referrals/config", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function listReferralRewards(params: {
+  status?: string;
+  category?: string;
+  countryCode?: string;
+  limit?: number;
+} = {}) {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.category) query.set("category", params.category);
+  if (params.countryCode) query.set("countryCode", params.countryCode);
+  if (params.limit) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+
+  return apiRequest<ReferralRewardRow[]>(`/admin/referrals/rewards${suffix}`, {
+    method: "GET",
+  });
+}
+
+export function getReferralRewardBreakdown(rewardId: string) {
+  return apiRequest<ReferralRewardBreakdown>(
+    `/admin/referrals/rewards/${rewardId}`,
+    { method: "GET" },
+  );
+}
+
+export function reconcileReferralRewards() {
+  return apiRequest<{ total: number; refreshed: number; failed: number }>(
+    "/admin/referrals/reconcile",
+    { method: "POST" },
+  );
+}
