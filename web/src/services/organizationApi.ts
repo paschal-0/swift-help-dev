@@ -1,6 +1,7 @@
 "use client";
 
 import { apiRequest, type AuthUser } from "./authApi";
+import type { ReferralRewardStatus } from "./referralStatus";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:5000";
@@ -392,6 +393,10 @@ export type OrganizationReferralRecord = {
   amountCents: number;
   currency: string;
   status: string;
+  /** The real state of the reward, of the ten the programme tracks. */
+  rewardStatus?: ReferralRewardStatus;
+  /** What this referral would be worth if it ran to the ceiling. */
+  maxPotentialCents?: number;
 };
 
 export type OrganizationReferralTier = {

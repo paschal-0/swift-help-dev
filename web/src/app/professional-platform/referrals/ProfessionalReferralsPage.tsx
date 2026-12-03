@@ -15,6 +15,10 @@ import {
   getProfessionalReferrals,
   type ProfessionalReferrals,
 } from "@/services/professionalApi";
+import {
+  REFERRAL_STATUS_TEXT_CLASSES,
+  referralStatusView,
+} from "@/services/referralStatus";
 
 function StarBadge({ tone }: { tone: PartnerTier["cardTone"] }) {
   const stroke = tone === "blue" ? "#F8FAFC" : "#F8FAFC";
@@ -317,7 +321,12 @@ export function ProfessionalReferralsPage() {
         year: "numeric",
       }).format(new Date(record.joinedAt)),
       earned: formatApiMoney(record.amountCents, record.currency),
-      status: record.status === "completed" ? "Completed" : "Pending",
+      status: referralStatusView(record.rewardStatus, record.status === "completed")
+        .label,
+      statusTone: referralStatusView(
+        record.rewardStatus,
+        record.status === "completed",
+      ).tone,
     }));
   }, [referrals]);
   const partnerTiers = useMemo(() => buildPartnerTiers(referrals), [referrals]);
@@ -535,7 +544,7 @@ export function ProfessionalReferralsPage() {
               </div>
               <div
                 className={`mt-2 text-[16px] tracking-[-0.07em] md:mt-0 ${
-                  record.status === "Completed" ? "text-[#19AA4A]" : "text-[#AF8D11]"
+                  REFERRAL_STATUS_TEXT_CLASSES[record.statusTone]
                 }`}
               >
                 {record.status}

@@ -7,6 +7,7 @@ import {
   type BackendRole,
 } from "./authApi";
 import type { CommunicationRoomAccess } from "./communicationApi";
+import type { ReferralRewardStatus } from "./referralStatus";
 
 function buildQuery(
   params?: Record<string, string | number | boolean | undefined>,
@@ -453,6 +454,13 @@ export type PatientReferralSummary = {
   availableBalance: number;
   pendingBalance: number;
   currency: string;
+  /**
+   * How many of this partner's rewards were earned in another currency,
+   * and so are not in the totals above. They are counted, never converted:
+   * the business was clear that a Nigerian figure is not a British one at
+   * today's rate.
+   */
+  otherCurrencyRewards?: number;
   recentReferrals: Array<{
     id: string;
     name: string;
@@ -462,6 +470,10 @@ export type PatientReferralSummary = {
     amountCents: number;
     currency: string;
     status: "completed" | "pending";
+    /** The real state of the reward, of the ten the programme tracks. */
+    rewardStatus?: ReferralRewardStatus;
+    /** What this referral would be worth if it ran to the ceiling. */
+    maxPotentialCents?: number;
   }>;
   tiers?: PatientReferralTier[];
 };
@@ -520,6 +532,8 @@ export type PatientReferralPerson = {
   amountCents: number;
   currency: string;
   status: "completed" | "pending";
+  rewardStatus?: ReferralRewardStatus;
+  maxPotentialCents?: number;
 };
 
 export type PatientNotification = {

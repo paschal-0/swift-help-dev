@@ -9,6 +9,11 @@ import {
   getProfessionalReferrals,
   type ProfessionalReferrals,
 } from "@/services/professionalApi";
+import {
+  REFERRAL_STATUS_PILL_CLASSES,
+  REFERRAL_STATUS_TEXT_CLASSES,
+  referralStatusView,
+} from "@/services/referralStatus";
 
 type FilterKey = "All" | ReferralRecordType;
 
@@ -40,11 +45,7 @@ function ReferralTableRow({ record }: { record: RecentReferral }) {
         {record.earned}
       </div>
       <div
-        className={
-          record.status === "Completed"
-            ? "text-[16px] font-normal leading-[26px] tracking-[-0.07em] text-[#19AA4A]"
-            : "text-[16px] font-normal leading-[26px] tracking-[-0.07em] text-[#AF8D11]"
-        }
+        className={`text-[16px] font-normal leading-[26px] tracking-[-0.07em] ${REFERRAL_STATUS_TEXT_CLASSES[record.statusTone]}`}
       >
         {record.status}
       </div>
@@ -98,7 +99,12 @@ export function ProfessionalReferralPeoplePage() {
         year: "numeric",
       }).format(new Date(record.joinedAt)),
       earned: formatApiMoney(record.amountCents, record.currency),
-      status: record.status === "completed" ? "Completed" : "Pending",
+      status: referralStatusView(record.rewardStatus, record.status === "completed")
+        .label,
+      statusTone: referralStatusView(
+        record.rewardStatus,
+        record.status === "completed",
+      ).tone,
     }));
   }, [referrals]);
 
@@ -190,11 +196,7 @@ export function ProfessionalReferralPeoplePage() {
                       </div>
                     </div>
                     <span
-                      className={
-                        record.status === "Completed"
-                          ? "w-fit rounded-full bg-[#DCFCE7] px-3 py-1 text-[12px] font-medium text-[#19AA4A] transition duration-200 hover:brightness-95"
-                          : "w-fit rounded-full bg-[#FEF3C7] px-3 py-1 text-[12px] font-medium text-[#AF8D11] transition duration-200 hover:brightness-95"
-                      }
+                      className={`w-fit rounded-full px-3 py-1 text-[12px] font-medium transition duration-200 hover:brightness-95 ${REFERRAL_STATUS_PILL_CLASSES[record.statusTone]}`}
                     >
                       {record.status}
                     </span>

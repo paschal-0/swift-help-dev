@@ -10,6 +10,10 @@ import {
   getOrganizationReferrals,
   type OrganizationReferrals,
 } from "@/services/organizationApi";
+import {
+  REFERRAL_STATUS_TEXT_CLASSES,
+  referralStatusView,
+} from "@/services/referralStatus";
 
 type OrganizationPartnerTier = {
   id: string;
@@ -324,7 +328,12 @@ export function OrganisationReferralsPage() {
         year: "numeric",
       }).format(new Date(record.joinedAt)),
       earned: formatOrganizationMoney(record.amountCents, record.currency),
-      status: record.status === "completed" ? "Completed" : "Pending",
+      status: referralStatusView(record.rewardStatus, record.status === "completed")
+        .label,
+      statusTone: referralStatusView(
+        record.rewardStatus,
+        record.status === "completed",
+      ).tone,
     }));
 
     return mapped
@@ -524,7 +533,7 @@ export function OrganisationReferralsPage() {
                   <td className="px-5 py-4 text-[14px] tracking-[-0.05em] text-[#94A3B8]">{item.earned}</td>
                   <td
                     className={`px-5 py-4 text-[14px] tracking-[-0.05em] ${
-                      item.status === "Completed" ? "text-[#19AA4A]" : "text-[#AF8D11]"
+                      REFERRAL_STATUS_TEXT_CLASSES[item.statusTone]
                     }`}
                   >
                     {item.status}

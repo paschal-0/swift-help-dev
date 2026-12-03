@@ -1,3 +1,5 @@
+import type { ReferralStatusTone } from "@/services/referralStatus";
+
 export type ReferralMetric = {
   id: string;
   value: string;
@@ -30,5 +32,6 @@ export type RecentReferral = {
   type: ReferralRecordType;
   joined: string;
   earned: string;
-  status: "Completed" | "Pending";
+  status: string;
+  statusTone: ReferralStatusTone;
 };

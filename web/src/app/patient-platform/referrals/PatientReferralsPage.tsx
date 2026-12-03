@@ -13,6 +13,10 @@ import {
   type PatientReferralTier,
   type PatientReferralSummary,
 } from "@/services/patientApi";
+import {
+  REFERRAL_STATUS_TEXT_CLASSES,
+  referralStatusView,
+} from "@/services/referralStatus";
 
 const tierTheme = {
   blue: {
@@ -286,7 +290,14 @@ export function PatientReferralsPage() {
           year: "numeric",
         }),
         earned: formatPatientMoney(record.amountCents, record.currency),
-        status: record.status === "completed" ? "Completed" : "Pending",
+        status: referralStatusView(
+          record.rewardStatus,
+          record.status === "completed",
+        ).label,
+        statusTone: referralStatusView(
+          record.rewardStatus,
+          record.status === "completed",
+        ).tone,
       })) ?? [],
     [summary],
   );
@@ -409,6 +420,13 @@ export function PatientReferralsPage() {
                 summary?.currency,
               )}
             </p>
+            {summary?.otherCurrencyRewards ? (
+              <p className="max-w-[260px] text-[13px] leading-[18px] tracking-[-0.05em] text-[#E3F2FD]/80 xl:text-right">
+                {summary.otherCurrencyRewards === 1
+                  ? "1 more referral earned in another currency, shown separately."
+                  : `${summary.otherCurrencyRewards} more referrals earned in another currency, shown separately.`}
+              </p>
+            ) : null}
             <motion.div
               whileHover={{ y: -1 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
@@ -512,11 +530,7 @@ export function PatientReferralsPage() {
                 {record.earned}
               </div>
               <div
-                className={`mt-2 text-[16px] tracking-[-0.07em] md:mt-0 ${
-                  record.status === "Completed"
-                    ? "text-[#19AA4A]"
-                    : "text-[#AF8D11]"
-                }`}
+                className={`mt-2 text-[16px] tracking-[-0.07em] md:mt-0 ${REFERRAL_STATUS_TEXT_CLASSES[record.statusTone]}`}
               >
                 {record.status}
               </div>

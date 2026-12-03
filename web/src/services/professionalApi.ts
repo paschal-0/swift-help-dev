@@ -11,6 +11,7 @@ import type {
   CommunicationRoomAccess,
   CommunicationTranscript,
 } from "./communicationApi";
+import type { ReferralRewardStatus } from "./referralStatus";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ??
@@ -519,6 +520,10 @@ export type ProfessionalReferralRecord = {
   amountCents: number;
   currency: string;
   status: "completed" | "pending";
+  /** The real state of the reward, of the ten the programme tracks. */
+  rewardStatus?: ReferralRewardStatus;
+  /** What this referral would be worth if it ran to the ceiling. */
+  maxPotentialCents?: number;
 };
 
 export type ProfessionalReferralTier = {

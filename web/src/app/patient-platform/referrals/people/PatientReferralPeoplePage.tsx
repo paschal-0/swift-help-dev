@@ -7,6 +7,12 @@ import { toast } from "sonner";
 import { usePatientPlatformShell } from "../../components/PatientPlatformShell";
 import { getApiErrorMessage } from "@/services/authApi";
 import { listPatientReferralPeople } from "@/services/patientApi";
+import {
+  REFERRAL_STATUS_PILL_CLASSES,
+  REFERRAL_STATUS_TEXT_CLASSES,
+  referralStatusView,
+  type ReferralStatusTone,
+} from "@/services/referralStatus";
 
 type ReferralRecordType = "Patient" | "Professional" | "Organization";
 type ReferralRecord = {
@@ -15,7 +21,8 @@ type ReferralRecord = {
   type: ReferralRecordType;
   joined: string;
   earned: string;
-  status: "Completed" | "Pending";
+  status: string;
+  statusTone: ReferralStatusTone;
 };
 
 type FilterKey = "All" | ReferralRecordType;
@@ -59,11 +66,7 @@ function ReferralTableRow({ record }: { record: ReferralRecord }) {
         {record.earned}
       </div>
       <div
-        className={
-          record.status === "Completed"
-            ? "text-[16px] font-normal leading-[26px] tracking-[-0.07em] text-[#19AA4A]"
-            : "text-[16px] font-normal leading-[26px] tracking-[-0.07em] text-[#AF8D11]"
-        }
+        className={`text-[16px] font-normal leading-[26px] tracking-[-0.07em] ${REFERRAL_STATUS_TEXT_CLASSES[record.statusTone]}`}
       >
         {record.status}
       </div>
@@ -106,7 +109,14 @@ export function PatientReferralPeoplePage() {
               year: "numeric",
             }),
             earned: formatMoney(record.amountCents, record.currency),
-            status: record.status === "completed" ? "Completed" : "Pending",
+            status: referralStatusView(
+              record.rewardStatus,
+              record.status === "completed",
+            ).label,
+            statusTone: referralStatusView(
+              record.rewardStatus,
+              record.status === "completed",
+            ).tone,
           })),
         );
       } catch (error) {
@@ -223,11 +233,7 @@ export function PatientReferralPeoplePage() {
                       </div>
                     </div>
                     <motion.span
-                      className={
-                        record.status === "Completed"
-                          ? "inline-flex w-fit rounded-full bg-[#DCFCE7] px-3 py-1 text-[12px] font-medium text-[#19AA4A]"
-                          : "inline-flex w-fit rounded-full bg-[#FEF3C7] px-3 py-1 text-[12px] font-medium text-[#AF8D11]"
-                      }
+                      className={`inline-flex w-fit rounded-full px-3 py-1 text-[12px] font-medium ${REFERRAL_STATUS_PILL_CLASSES[record.statusTone]}`}
                       whileHover={{ scale: 1.03 }}
                       transition={{ duration: 0.16, ease: "easeOut" }}
                     >

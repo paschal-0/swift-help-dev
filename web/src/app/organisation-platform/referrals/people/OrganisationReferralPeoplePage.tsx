@@ -8,6 +8,11 @@ import {
   type OrganizationReferralRecord,
 } from "@/services/organizationApi";
 import { useOrganisationPlatformShell } from "../../components/OrganisationPlatformShell";
+import {
+  REFERRAL_STATUS_PILL_CLASSES,
+  REFERRAL_STATUS_TEXT_CLASSES,
+  referralStatusView,
+} from "@/services/referralStatus";
 
 type FilterKey = "All" | "patient" | "professional" | "organization";
 
@@ -18,7 +23,18 @@ const filters: { key: FilterKey; label: string }[] = [
   { key: "organization", label: "Organizations" },
 ];
 
+function cardView(referral: OrganizationReferralRecord) {
+  return referralStatusView(
+    referral.rewardStatus,
+    referral.status === "completed",
+  );
+}
+
 function ReferralTableRow({ referral }: { referral: OrganizationReferralRecord }) {
+  const view = referralStatusView(
+    referral.rewardStatus,
+    referral.status === "completed",
+  );
   return (
     <div className="grid gap-3 border-b border-[#E2E8F0] px-8 py-5 md:grid-cols-[2.2fr_1.4fr_1.5fr_1.2fr_1fr] md:items-center">
       <div className="flex items-center gap-3">
@@ -39,13 +55,9 @@ function ReferralTableRow({ referral }: { referral: OrganizationReferralRecord }
         {formatOrganizationMoney(referral.amountCents, referral.currency)}
       </div>
       <div
-        className={
-          referral.status === "completed"
-            ? "text-[16px] font-normal leading-[26px] tracking-[-0.07em] text-[#19AA4A]"
-            : "text-[16px] font-normal leading-[26px] tracking-[-0.07em] text-[#AF8D11]"
-        }
+        className={`text-[16px] font-normal leading-[26px] tracking-[-0.07em] ${REFERRAL_STATUS_TEXT_CLASSES[view.tone]}`}
       >
-        {referral.status}
+        {view.label}
       </div>
     </div>
   );
@@ -155,13 +167,9 @@ export function OrganisationReferralPeoplePage() {
                       </div>
                     </div>
                     <span
-                      className={
-                        referral.status === "completed"
-                          ? "shrink-0 rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-medium leading-[14px] text-[#19AA4A]"
-                          : "shrink-0 rounded-full bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-medium leading-[14px] text-[#AF8D11]"
-                      }
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium leading-[14px] ${REFERRAL_STATUS_PILL_CLASSES[cardView(referral).tone]}`}
                     >
-                      {referral.status}
+                      {cardView(referral).label}
                     </span>
                   </div>
 
