@@ -855,9 +855,9 @@ export function PricingPage() {
               <p className="mt-5 text-[20px] font-light leading-7 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:text-[15px] max-[767px]:leading-6">
                 Invite people and organisations who could benefit from Swift
                 HELP. Earn rewards when your referrals meet the applicable
-                eligibility and qualifying activity requirements. Track your
-                rewards, tier progression and available balance directly from
-                your account.
+                eligibility, qualifying activity and reward requirements.
+                Track your referrals, progress and available rewards directly
+                from your account.
               </p>
               <p className="mt-4 text-[20px] font-light leading-7 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:text-[15px] max-[767px]:leading-6">
                 Withdrawals are subject to the applicable withdrawal
@@ -888,9 +888,10 @@ export function PricingPage() {
                   Rewards you can check
                 </h3>
                 <p className="mt-3 text-[15px] font-light leading-6 tracking-[-0.05em] text-slate-700">
-                  Every referral, the reward it earned and your withdrawable
-                  balance are listed in your account, in your own currency.
-                  Rewards rise as you reach each tier.
+                  Every referral, what it has earned so far and your
+                  withdrawable balance are listed in your account, in your own
+                  currency. The rates shown are maximums rather than
+                  guaranteed payments, and they rise as you reach each tier.
                 </p>
               </article>
             </div>

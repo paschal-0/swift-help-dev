@@ -26,16 +26,16 @@ const steps = [
     body: "Every Swift HELP account has a referral code and a link. You will find both in the Referrals section of your dashboard, ready to send or post.",
   },
   {
-    title: "They join and qualify",
-    body: "A reward is earned when the person or organisation you invited completes signup and meets the applicable eligibility and qualifying activity requirements. A referral that does not qualify earns nothing.",
+    title: "They join, and then they qualify",
+    body: "Signing up records the referral against your code. It does not earn anything on its own. A reward begins to build only once the person or organisation you invited meets the applicable eligibility, qualifying activity and reward requirements - which means real, paid and settled activity on Swift HELP.",
   },
   {
-    title: "Any reward is credited",
-    body: "A reward that has been earned appears against that referral in your Referrals list, in your own currency, with the date and the person it came from.",
+    title: "Any reward builds as they use Swift HELP",
+    body: "A qualified referral appears in your Referrals list with what it has earned so far, in your own currency. The figure rises as they use Swift HELP and can fall if something they paid for is refunded.",
   },
   {
     title: "Withdraw an available balance",
-    body: "Rewards that have been earned build an available balance, withdrawn to the payout details your account already uses and subject to the applicable withdrawal conditions.",
+    body: "Earned rewards are held for a short period after the activity that funded them settles, and then build an available balance, withdrawn to the payout details your account already uses and subject to the applicable withdrawal conditions.",
   },
 ];
 
@@ -54,7 +54,33 @@ const whoCanJoin = [
   },
 ];
 
+/**
+ * What each kind of referral has to do before anything is earned.
+ *
+ * Spelled out per category rather than left as "qualifying activity",
+ * because the whole point of the rule is that it is not signing up, and a
+ * phrase nobody can check is indistinguishable from the old promise.
+ */
+const qualifyingActivity = [
+  {
+    title: "A patient you invite",
+    body: "They complete account verification, then book and complete a genuine paid consultation that is financially settled.",
+  },
+  {
+    title: "A professional you invite",
+    body: "They complete identity and professional verification, are approved to practise on Swift HELP, and then complete a first genuine paid consultation or staffing shift that is financially settled.",
+  },
+  {
+    title: "An organisation you invite",
+    body: "They complete organisation verification and approval, activate a paid subscription, and then complete and pay for a first staffing transaction that is financially settled.",
+  },
+];
+
 const rewardFacts = [
+  {
+    title: "The figures are maximums",
+    body: "Every rate you see is the most a referral of that kind can earn, not a payment you are owed. What it actually earns depends on the activity that referral generates, and it is shown against the referral in your dashboard as it builds.",
+  },
   {
     title: "Three tiers",
     body: "Everyone starts at the first tier. Reaching the number of completed referrals shown in your dashboard unlocks the next one, and the reward for each new referral rises with it.",
@@ -78,6 +104,9 @@ const rules = [
   "Describe Swift HELP accurately. Do not promise clinical outcomes, and do not present Swift HELP as a replacement for emergency care.",
   "Do not send unsolicited bulk messages, and follow the rules of any platform you post on.",
   "A reward is earned once per qualifying referral. A referral that is reversed or refunded can be reversed too.",
+  "Rates shown are maximum potential rewards, not guaranteed payments. What a referral earns depends on the qualifying activity it generates.",
+  "A referral has a qualifying period that runs from the day it registers. Anything the rate has not earned by the end of it does not carry over.",
+  "Rewards come from referring customers who use Swift HELP. Recruiting other partners earns nothing on its own.",
   "Reward rates can change. The rate shown in your dashboard when a referral qualifies is the rate it earns.",
   "Rewards, tier progression and withdrawals follow the Partner Network terms and the applicable withdrawal conditions.",
 ];
@@ -126,9 +155,9 @@ export function PartnerNetworkPage() {
               <p className="mt-6 max-w-[760px] text-[24px] font-light leading-8 tracking-[-0.05em] text-[#1e1e1e] max-[767px]:mt-4 max-[767px]:text-[16px] max-[767px]:leading-6">
                 Invite people and organisations who could benefit from Swift
                 HELP. Earn rewards when your referrals meet the applicable
-                eligibility and qualifying activity requirements. Track your
-                rewards, tier progression and available balance directly from
-                your account.
+                eligibility, qualifying activity and reward requirements.
+                Track your referrals, progress and available rewards directly
+                from your account.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link
@@ -154,7 +183,8 @@ export function PartnerNetworkPage() {
                 {[
                   ["Free to join", "No application and no joining fee."],
                   ["Open to every account", "Patients, professionals and organisations alike."],
-                  ["Rewards on qualifying activity", "A referral earns when it meets the applicable eligibility and qualifying activity requirements, not when it is sent."],
+                  ["Rewards on qualifying activity", "A referral earns when it meets the applicable eligibility, qualifying activity and reward requirements, not when it is sent."],
+                  ["Maximums, not promises", "Every rate shown is the most a referral of that kind can earn."],
                   ["Withdrawals", "Withdrawals are subject to the applicable withdrawal conditions."],
                 ].map(([label, text]) => (
                   <div key={label} className="border-l-4 border-[#1e88e5] pl-4">
@@ -210,6 +240,36 @@ export function PartnerNetworkPage() {
             </p>
             <div className="mt-10 grid gap-6 lg:grid-cols-3">
               {whoCanJoin.map((item) => (
+                <article
+                  key={item.title}
+                  className="flex h-full min-w-0 flex-col rounded-[8px] border border-[#dbeafe] bg-white p-6 shadow-sm"
+                >
+                  <h3 className="text-[22px] font-semibold leading-7 tracking-[-0.05em] text-slate-950">
+                    {item.title}
+                  </h3>
+                  <p className="mt-3 text-[15px] font-light leading-6 tracking-[-0.05em] text-slate-700">
+                    {item.body}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="py-[72px] max-[767px]:py-12">
+        <div className={containerClass}>
+          <div className="px-6 max-[767px]:px-2">
+            <h2 className="m-0 text-[42px] font-semibold leading-[46px] tracking-[-0.05em] text-black max-[767px]:text-[30px] max-[767px]:leading-9">
+              What counts as qualifying activity
+            </h2>
+            <p className="mt-3 max-w-[760px] text-[18px] font-light leading-7 tracking-[-0.05em] text-slate-700">
+              Registering through your link records the referral against your
+              code. It does not earn anything on its own. This is what each
+              kind of referral has to do before a reward begins to build.
+            </p>
+            <div className="mt-10 grid gap-6 lg:grid-cols-3">
+              {qualifyingActivity.map((item) => (
                 <article
                   key={item.title}
                   className="flex h-full min-w-0 flex-col rounded-[8px] border border-[#dbeafe] bg-white p-6 shadow-sm"
