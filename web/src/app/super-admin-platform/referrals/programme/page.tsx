@@ -224,13 +224,25 @@ function MarketCard({
     }
   };
 
-  const setCost = (key: keyof NonNullable<ReferralMarket["costModel"]>, value: number) =>
+  const EMPTY_COSTS = {
+    gatewayPercentage: 0,
+    gatewayFixedMinor: 0,
+    gatewayCapMinor: 0,
+    gatewayFixedWaivedBelowMinor: 0,
+    otherCostPercentageOfCommission: 0,
+    // Editing a figure never confirms it. Only the tick box below does, and
+    // only deliberately.
+    confirmedAgainstMerchantAgreement: false,
+  };
+
+  const setCost = (
+    key: keyof NonNullable<ReferralMarket["costModel"]>,
+    value: number | boolean,
+  ) =>
     setDraft((current) => ({
       ...current,
       costModel: {
-        gatewayPercentage: 0,
-        gatewayFixedMinor: 0,
-        otherCostPercentageOfCommission: 0,
+        ...EMPTY_COSTS,
         ...(current.costModel ?? {}),
         [key]: value,
       },
@@ -353,8 +365,8 @@ function MarketCard({
       </h3>
       <p className="mt-1 max-w-[760px] text-[14px] leading-5 text-[#64748B]">
         Swift HELP does not record what the payment processor takes, so gross
-        margin cannot be derived from the existing records. Until these are
-        filled in, no reward in this market accrues anything at all.
+        margin is worked out from these rather than read off a transaction.
+        Clear them and no reward in this market accrues anything at all.
       </p>
       <div className="mt-3 grid gap-4 sm:grid-cols-3">
         <NumberField
@@ -375,7 +387,42 @@ function MarketCard({
           step="0.01"
           onChange={(value) => setCost("otherCostPercentageOfCommission", value)}
         />
+        <NumberField
+          label={`Cap on the processor charge (${draft.currency}, 0 for none)`}
+          value={(draft.costModel?.gatewayCapMinor ?? 0) / 100}
+          step="0.01"
+          onChange={(value) => setCost("gatewayCapMinor", Math.round(value * 100))}
+        />
+        <NumberField
+          label={`Fixed fee waived below (${draft.currency}, 0 for never)`}
+          value={(draft.costModel?.gatewayFixedWaivedBelowMinor ?? 0) / 100}
+          step="0.01"
+          onChange={(value) =>
+            setCost("gatewayFixedWaivedBelowMinor", Math.round(value * 100))
+          }
+        />
       </div>
+
+      <label className="mt-4 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
+        <input
+          type="checkbox"
+          checked={draft.costModel?.confirmedAgainstMerchantAgreement ?? false}
+          onChange={(event) =>
+            setCost("confirmedAgainstMerchantAgreement", event.target.checked)
+          }
+          className="mt-1 h-4 w-4"
+        />
+        <span className="text-[14px] leading-5 text-[#334155]">
+          <strong className="font-semibold text-[#0F172A]">
+            These figures have been checked against the merchant statements.
+          </strong>{" "}
+          Until this is ticked they are the processor&apos;s published list
+          price. That is enough to work out a margin and show a partner what
+          they have earned; it is not enough to pay out on, because a
+          negotiated rate, a monthly charge or a card mix with premium and
+          international cards in it would all move it.
+        </span>
+      </label>
 
       <label className="mt-6 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
         <input

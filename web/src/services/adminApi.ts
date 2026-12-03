@@ -2647,7 +2647,13 @@ export function updateAdminSupportPolicy(body: Partial<SupportPolicy>) {
 export type ReferralCostModel = {
   gatewayPercentage: number;
   gatewayFixedMinor: number;
+  /** The most the processor can take on one transaction. Zero means no cap. */
+  gatewayCapMinor: number;
+  /** Gross below which the fixed fee is not charged. Zero means always. */
+  gatewayFixedWaivedBelowMinor: number;
   otherCostPercentageOfCommission: number;
+  /** False while these are still the processor's published list price. */
+  confirmedAgainstMerchantAgreement: boolean;
 };
 
 export type ReferralMarket = {
