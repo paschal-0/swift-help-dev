@@ -30,6 +30,16 @@ import { getApiErrorMessage } from "@/services/authApi";
  * calculation made here.
  */
 
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
 const CATEGORY_LABELS: Record<string, string> = {
   patient: "Patient",
   professional: "Professional",
@@ -355,6 +365,49 @@ function MarketCard({
             setDraft((current) => ({
               ...current,
               minimumWithdrawalMinor: Math.round(value * 100),
+            }))
+          }
+        />
+      </div>
+
+      <h3 className="mt-7 text-[15px] font-semibold text-[#334155]">
+        The weekly payout run
+      </h3>
+      <p className="mt-1 max-w-[760px] text-[14px] leading-5 text-[#64748B]">
+        On this day each week the run works out who is due and writes the batch
+        down. It does not pay anybody: releasing a batch is a separate decision
+        by a person, deliberately, so that no schedule can start moving money on
+        its own.
+      </p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <label className="block">
+          <span className="text-[13px] font-medium text-[#64748B]">
+            Day of the week
+          </span>
+          <select
+            value={draft.payoutDayOfWeek}
+            onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                payoutDayOfWeek: Number(event.target.value),
+              }))
+            }
+            className="mt-1 h-[40px] w-full rounded-[10px] border border-[#DDE5EF] px-3 text-[14px]"
+          >
+            {WEEKDAYS.map((day, index) => (
+              <option key={day} value={index}>
+                {day}
+              </option>
+            ))}
+          </select>
+        </label>
+        <NumberField
+          label="Hour (UTC)"
+          value={draft.payoutHourUtc}
+          onChange={(value) =>
+            setDraft((current) => ({
+              ...current,
+              payoutHourUtc: Math.min(Math.max(Math.round(value), 0), 23),
             }))
           }
         />

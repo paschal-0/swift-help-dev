@@ -2664,6 +2664,9 @@ export type ReferralMarket = {
   holdingPeriodDays: number;
   marginSharePercentage: number;
   minimumWithdrawalMinor: number;
+  /** 0 Sunday to 6 Saturday: the day the weekly payout run falls on. */
+  payoutDayOfWeek: number;
+  payoutHourUtc: number;
   maxRewardMinor: Record<string, Record<string, number>>;
   costModel: ReferralCostModel | null;
   costModelConfigured: boolean;
@@ -2769,6 +2772,25 @@ export function listReferralRewards(params: {
 export function getReferralRewardBreakdown(rewardId: string) {
   return apiRequest<ReferralRewardBreakdown>(
     `/admin/referrals/rewards/${rewardId}`,
+    { method: "GET" },
+  );
+}
+
+export type ReferralPayoutBatchRow = {
+  id: string;
+  countryCode: string;
+  currency: string;
+  scheduledFor: string;
+  status: "prepared" | "empty" | "released" | "cancelled";
+  totalDueMinor: string;
+  partnerCount: number;
+  releasedAt: string | null;
+};
+
+export function listReferralPayoutBatches(countryCode?: string) {
+  const suffix = countryCode ? `?countryCode=${countryCode}` : "";
+  return apiRequest<ReferralPayoutBatchRow[]>(
+    `/admin/referrals/payout-batches${suffix}`,
     { method: "GET" },
   );
 }
