@@ -2713,6 +2713,8 @@ export type ReferralRewardBreakdown = ReferralRewardRow & {
     marginSharePercentage?: number;
     marginCapMinor?: number;
     unfundedMinor?: number;
+    /** Counted margin that is also funding another referral's reward. */
+    sharedMarginMinor?: number;
     costModel?: ReferralCostModel | null;
     note?: string;
     counted?: Array<{
@@ -2722,6 +2724,7 @@ export type ReferralRewardBreakdown = ReferralRewardRow & {
       costMinor: number;
       marginMinor: number;
       settledAt: string;
+      marginSharedWithAnotherReferral?: boolean;
     }>;
     excluded?: Array<{
       sourceId: string;

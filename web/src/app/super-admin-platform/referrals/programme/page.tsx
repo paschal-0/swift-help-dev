@@ -699,6 +699,16 @@ function BreakdownPanel({
           />
         </dl>
 
+        {ledger.sharedMarginMinor ? (
+          <p className="mt-5 rounded-[14px] bg-[#FFF7ED] p-4 text-[14px] leading-5 text-[#9A3412]">
+            {formatMinor(ledger.sharedMarginMinor, reward.currency)} of the
+            margin counted here also funds another partner&apos;s referral,
+            because the other side of those transactions was referred too. Both
+            rewards are capped at their own share of it, so one margin can fund
+            two.
+          </p>
+        ) : null}
+
         <EventTable
           title="Settled activity counted"
           emptyMessage="Nothing has settled inside the qualifying period yet."
@@ -753,6 +763,7 @@ function EventTable({
     marginMinor: number;
     settledAt: string;
     reason?: string;
+    marginSharedWithAnotherReferral?: boolean;
   }>;
 }) {
   return (
@@ -778,7 +789,14 @@ function EventTable({
             <tbody>
               {rows.map((row) => (
                 <tr key={row.sourceId} className="border-t border-[#EEF2F7]">
-                  <td className="py-2 pr-4 capitalize">{row.sourceType}</td>
+                  <td className="py-2 pr-4 capitalize">
+                    {row.sourceType}
+                    {row.marginSharedWithAnotherReferral ? (
+                      <span className="ml-2 rounded-full bg-[#FFF7ED] px-2 py-0.5 text-[12px] font-medium text-[#9A3412]">
+                        shared
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="py-2 pr-4">{formatDate(row.settledAt)}</td>
                   <td className="py-2 pr-4">{formatMinor(row.revenueMinor, currency)}</td>
                   <td className="py-2 pr-4">{formatMinor(row.costMinor, currency)}</td>
