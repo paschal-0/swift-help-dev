@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { containerClass } from "../classes";
 import { getSocialLinks, type SocialLink } from "@/services/siteSettings";
+import { getLegalIndex } from "@/services/legalContent";
 
 /** The icon for each platform the site can link to. */
 const SOCIAL_ICONS: Record<SocialLink["platform"], string> = {
@@ -23,7 +24,20 @@ const SOCIAL_ICONS: Record<SocialLink["platform"], string> = {
  * page is worse than no icon.
  */
 export async function FooterSection() {
-  const socialLinks = await getSocialLinks();
+  const [socialLinks, legal] = await Promise.all([
+    getSocialLinks(),
+    getLegalIndex(),
+  ]);
+  // Only documents that actually exist are linked from here. Privacy Policy
+  // and Terms used to be href="#"; linking them to a policy that has not been
+  // published yet would be the same dead link with a longer URL.
+  const published = legal.documents.filter((entry) => entry.published);
+  const footerLegal = (
+    [
+      { slug: "privacy", label: "Privacy Policy" },
+      { slug: "terms", label: "Terms" },
+    ] as const
+  ).filter((link) => published.some((entry) => entry.slug === link.slug));
 
   return (
     <footer className="bg-slate-900 py-[84px] pb-9 text-white max-[767px]:py-8 max-[767px]:pb-6">
@@ -87,18 +101,23 @@ export async function FooterSection() {
               >
                 FAQs
               </Link>
-              <a
-                href="#"
-                className="text-[21px] font-medium leading-8 tracking-[-0.05em] transition duration-200 hover:text-[#60a5fa] active:scale-[0.98] max-[767px]:text-[14px] max-[767px]:leading-[18px]"
-              >
-                Privacy Policy
-              </a>
-              <a
-                href="#"
-                className="text-[21px] font-medium leading-8 tracking-[-0.05em] transition duration-200 hover:text-[#60a5fa] active:scale-[0.98] max-[767px]:text-[14px] max-[767px]:leading-[18px]"
-              >
-                Terms
-              </a>
+              {footerLegal.map((link) => (
+                <Link
+                  key={link.slug}
+                  href={`/legal/${link.slug}`}
+                  className="text-[21px] font-medium leading-8 tracking-[-0.05em] transition duration-200 hover:text-[#60a5fa] active:scale-[0.98] max-[767px]:text-[14px] max-[767px]:leading-[18px]"
+                >
+                  {link.label}
+                </Link>
+              ))}
+              {published.length > 0 ? (
+                <Link
+                  href="/legal"
+                  className="text-[21px] font-medium leading-8 tracking-[-0.05em] transition duration-200 hover:text-[#60a5fa] active:scale-[0.98] max-[767px]:text-[14px] max-[767px]:leading-[18px]"
+                >
+                  Legal Centre
+                </Link>
+              ) : null}
               <Link
                 href="/#contact"
                 className="text-[21px] font-medium leading-8 tracking-[-0.05em] transition duration-200 hover:text-[#60a5fa] active:scale-[0.98] max-[767px]:text-[14px] max-[767px]:leading-[18px]"

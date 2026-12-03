@@ -95,6 +95,7 @@ const mainNav: NavItem[] = [
 
 const systemNav: NavItem[] = [
   { label: "Settings", href: "/super-admin-platform/settings", icon: "settings" },
+  { label: "Legal Centre", href: "/super-admin-platform/legal", icon: "audit" },
   { label: "Admin Team", href: "/super-admin-platform/admin-team", icon: "team" },
   { label: "Fraud Detection", href: "/super-admin-platform/fraud", icon: "fraud" },
   { label: "Audit Logs", href: "/super-admin-platform/audit-logs", icon: "audit" },

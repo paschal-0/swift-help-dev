@@ -1961,6 +1961,108 @@ export async function updateAdminProviderRoles(payload: ProviderRolesConfig) {
 }
 
 /**
+ * The Legal Centre.
+ *
+ * Versions are rows, never edits. A published version is read-only: changing
+ * what people agreed to after they agreed to it would destroy the only record
+ * of what that was. Publishing is a separate action from saving.
+ */
+export type LegalDocumentStatus = "draft" | "published" | "archived";
+
+export type LegalDocumentVersion = {
+  id: string;
+  version: string;
+  countryCode: string | null;
+  title: string;
+  status: LegalDocumentStatus;
+  effectiveAt: string;
+  publishedAt: string | null;
+  changeSummary: string | null;
+  bodyLength: number;
+};
+
+export type LegalDocumentGroup = {
+  slug: string;
+  title: string;
+  purpose: string;
+  audience: "everyone" | "professionals" | "organisations";
+  countrySpecific: boolean;
+  acceptanceRequiredFrom: string[];
+  versions: LegalDocumentVersion[];
+};
+
+export type LegalDocumentDetail = LegalDocumentVersion & {
+  slug: string;
+  body: string;
+};
+
+export async function listAdminLegalDocuments() {
+  return apiRequest<LegalDocumentGroup[]>("/admin/legal/documents", {
+    method: "GET",
+  });
+}
+
+export async function getAdminLegalDocument(id: string) {
+  return apiRequest<LegalDocumentDetail>(`/admin/legal/documents/${id}`, {
+    method: "GET",
+  });
+}
+
+export async function createAdminLegalDocument(payload: {
+  slug: string;
+  countryCode?: string | null;
+  version: string;
+  title?: string;
+  body: string;
+  changeSummary?: string | null;
+  effectiveAt: string;
+}) {
+  return apiRequest<LegalDocumentDetail>("/admin/legal/documents", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminLegalDocument(
+  id: string,
+  payload: {
+    title?: string;
+    body?: string;
+    changeSummary?: string | null;
+    version?: string;
+    effectiveAt?: string;
+    countryCode?: string | null;
+  },
+) {
+  return apiRequest<LegalDocumentDetail>(`/admin/legal/documents/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function publishAdminLegalDocument(id: string) {
+  return apiRequest<LegalDocumentDetail>(
+    `/admin/legal/documents/${id}/publish`,
+    { method: "POST" },
+  );
+}
+
+export async function deleteAdminLegalDocument(id: string) {
+  return apiRequest<{ deleted: boolean }>(`/admin/legal/documents/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function getAdminLegalAcceptances(slug: string) {
+  return apiRequest<{
+    slug: string;
+    title: string;
+    total: number;
+    byVersion: Array<{ version: string; count: number }>;
+  }>(`/admin/legal/acceptances/${slug}`, { method: "GET" });
+}
+
+/**
  * The social media addresses the public footer links to.
  *
  * A platform left out of the payload keeps whatever is stored, so saving one
