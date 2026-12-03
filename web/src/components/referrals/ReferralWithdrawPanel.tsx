@@ -12,6 +12,11 @@ import {
   requestPatientReferralWithdrawal,
   type PatientReferralPayoutMethod,
 } from "@/services/patientApi";
+import {
+  getReferralPartnerOverview,
+  withdrawalBlockReason,
+  type ReferralPartnerOverview,
+} from "@/services/referralPartnerApi";
 
 type AddBankFormState = {
   accountName: string;
@@ -257,6 +262,8 @@ export function ReferralWithdrawPanel() {
     Array<{ name: string; code: string; currency: string }>
   >([]);
   const [password, setPassword] = useState("");
+  const [partnerOverview, setPartnerOverview] =
+    useState<ReferralPartnerOverview | null>(null);
 
   const selectedBank =
     bankAccounts.find((bank) => bank.id === selectedBankId) ?? bankAccounts[0];
@@ -278,6 +285,22 @@ export function ReferralWithdrawPanel() {
       })
       .catch((error) => toast.error(getApiErrorMessage(error)));
   }, [country]);
+
+  // The programme rules for this partner: whether their market pays out at
+  // all, and what the smallest withdrawal is. A failure here is left quiet
+  // on purpose - the screen still works without it, and a toast about a
+  // request the partner did not make would only be noise.
+  useEffect(() => {
+    let cancelled = false;
+    void getReferralPartnerOverview()
+      .then((overview) => {
+        if (!cancelled) setPartnerOverview(overview);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -307,10 +330,29 @@ export function ReferralWithdrawPanel() {
     return "";
   }, [amountInput, availableBalanceCents, parsedAmountCents]);
 
+  /**
+   * Why the programme will not pay this out, if it will not.
+   *
+   * Separate from `amountError`, which is about what was typed. This is
+   * about the market, and it is shown whether or not an amount has been
+   * entered: somebody whose market is closed should learn that on arrival,
+   * not after filling the form in.
+   */
+  const programmeBlock = useMemo(
+    () =>
+      withdrawalBlockReason(
+        partnerOverview,
+        currency,
+        Number.isFinite(parsedAmountCents) ? parsedAmountCents : 0,
+      ),
+    [partnerOverview, currency, parsedAmountCents],
+  );
+
   const canWithdraw = Boolean(
     selectedBank &&
     amountInput &&
     !amountError &&
+    !programmeBlock &&
     password.length >= 8 &&
     Number.isFinite(parsedAmountCents) &&
     parsedAmountCents > 0 &&
@@ -508,6 +550,11 @@ export function ReferralWithdrawPanel() {
             {amountError ? (
               <p className="mt-2 text-[13px] tracking-[-0.05em] text-[#C2410C]">
                 {amountError}
+              </p>
+            ) : null}
+            {programmeBlock ? (
+              <p className="mt-3 rounded-[10px] bg-[#FEF3C7] px-3 py-2 text-[13px] leading-[19px] tracking-[-0.05em] text-[#92400E]">
+                {programmeBlock}
               </p>
             ) : null}
           </section>

@@ -209,3 +209,7 @@ __marimo__/
 # Separate service repositories
 backend/
 swifthelp-ai-service/
+
+# Output left behind by browser tooling and screenshot runs.
+.playwright-mcp/
+swifthelp-live-current.png
