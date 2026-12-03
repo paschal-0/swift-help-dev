@@ -6,9 +6,12 @@ import {
   createAdminSystemConfig,
   getAdminProviderRoles,
   listAdminSystemConfigs,
+  getAdminSocialLinks,
   updateAdminProviderRoles,
   updateAdminPassword,
+  updateAdminSocialLinks,
   updateAdminSystemConfig,
+  type AdminSocialLinks,
   type AdminSystemConfig,
   type ProviderRoleConfig,
   type ProviderRolesConfig,
@@ -24,6 +27,34 @@ type PasswordForm = {
 };
 
 type ProviderRoleDraft = Omit<ProviderRoleConfig, "id">;
+
+/**
+ * The platforms the public footer has an icon for, in the order it shows them.
+ * The list is fixed on the backend too: a platform with no icon would be an
+ * invisible link.
+ */
+const socialPlatforms: Array<{ id: keyof AdminSocialLinks; label: string; placeholder: string }> = [
+  { id: "linkedin", label: "LinkedIn", placeholder: "https://www.linkedin.com/company/..." },
+  { id: "facebook", label: "Facebook", placeholder: "https://www.facebook.com/..." },
+  { id: "instagram", label: "Instagram", placeholder: "https://www.instagram.com/..." },
+  { id: "x", label: "X (formerly Twitter)", placeholder: "https://x.com/..." },
+];
+
+type SocialLinkDraft = Record<keyof AdminSocialLinks, string>;
+
+const emptySocialLinks: SocialLinkDraft = {
+  linkedin: "",
+  facebook: "",
+  instagram: "",
+  x: "",
+};
+
+const toSocialDraft = (links: AdminSocialLinks): SocialLinkDraft => ({
+  linkedin: links.linkedin ?? "",
+  facebook: links.facebook ?? "",
+  instagram: links.instagram ?? "",
+  x: links.x ?? "",
+});
 
 const tabs: Array<{ id: SettingsTab; label: string }> = [
   { id: "general", label: "General" },
@@ -377,6 +408,8 @@ export default function SuperAdminSettingsRoute() {
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [roleEditDraft, setRoleEditDraft] = useState<ProviderRoleConfig | null>(null);
   const [savingProviderRoles, setSavingProviderRoles] = useState(false);
+  const [socialLinks, setSocialLinks] = useState<SocialLinkDraft>(emptySocialLinks);
+  const [savingSocialLinks, setSavingSocialLinks] = useState(false);
 
   const configsByKey = useMemo(
     () => new Map(configs.map((config) => [config.key, config])),
@@ -385,9 +418,14 @@ export default function SuperAdminSettingsRoute() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listAdminSystemConfigs({ category: "settings" }), getAdminProviderRoles()])
-      .then(([rows, roleConfig]) => {
+    Promise.all([
+      listAdminSystemConfigs({ category: "settings" }),
+      getAdminProviderRoles(),
+      getAdminSocialLinks(),
+    ])
+      .then(([rows, roleConfig, links]) => {
         if (cancelled) return;
+        setSocialLinks(toSocialDraft(links));
         setConfigs(rows);
         setValues({
           ...defaultValues,
@@ -413,6 +451,32 @@ export default function SuperAdminSettingsRoute() {
 
   const updateValue = (key: string, value: string) => {
     setValues((current) => ({ ...current, [key]: value }));
+  };
+
+  /**
+   * Saves all four addresses together.
+   *
+   * The backend rejects anything that is not a full http or https address and
+   * says which platform is wrong, so a typo comes back as a message rather
+   * than becoming a broken link in the footer of every public page. A blank
+   * field clears that platform, and the footer then stops showing its icon.
+   */
+  const saveSocialLinks = async () => {
+    setSavingSocialLinks(true);
+    try {
+      const saved = await updateAdminSocialLinks(socialLinks);
+      setSocialLinks(toSocialDraft(saved));
+      const live = socialPlatforms.filter((platform) => saved[platform.id]).length;
+      toast.success(
+        live
+          ? `Social links saved. ${live} ${live === 1 ? "account is" : "accounts are"} linked from the public site.`
+          : "Social links saved. No accounts are linked, so the footer shows no social icons.",
+      );
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setSavingSocialLinks(false);
+    }
   };
 
   const saveConfig = async (key: string, value = values[key]) => {
@@ -688,6 +752,38 @@ export default function SuperAdminSettingsRoute() {
                   className={primaryButtonClass}
                 >
                   {saving ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </Panel>
+            <Panel>
+              <h2 className="text-[18px] font-bold tracking-tight text-[#334155]">Social media links</h2>
+              <p className="mt-2 max-w-[780px] text-[15px] leading-7 text-[#64748B]">
+                The accounts the public site links to from its footer. Leave one blank and its icon is not
+                shown at all, so there are never links that go nowhere. Changes take effect on the public site
+                within five minutes without a deployment.
+              </p>
+              <div className="mt-6 grid gap-x-6 gap-y-5 lg:grid-cols-2">
+                {socialPlatforms.map((platform) => (
+                  <Field
+                    key={platform.id}
+                    label={platform.label}
+                    type="url"
+                    placeholder={platform.placeholder}
+                    value={socialLinks[platform.id]}
+                    onChange={(value) =>
+                      setSocialLinks((current) => ({ ...current, [platform.id]: value }))
+                    }
+                  />
+                ))}
+              </div>
+              <div className="mt-7 flex justify-end">
+                <button
+                  type="button"
+                  disabled={savingSocialLinks}
+                  onClick={() => void saveSocialLinks()}
+                  className={primaryButtonClass}
+                >
+                  {savingSocialLinks ? "Saving..." : "Save social links"}
                 </button>
               </div>
             </Panel>

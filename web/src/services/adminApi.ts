@@ -1960,6 +1960,34 @@ export async function updateAdminProviderRoles(payload: ProviderRolesConfig) {
   });
 }
 
+/**
+ * The social media addresses the public footer links to.
+ *
+ * A platform left out of the payload keeps whatever is stored, so saving one
+ * account cannot clear the others. An empty string clears that one.
+ */
+export type AdminSocialLinks = {
+  linkedin: string | null;
+  facebook: string | null;
+  instagram: string | null;
+  x: string | null;
+};
+
+export async function getAdminSocialLinks() {
+  return apiRequest<AdminSocialLinks>("/admin/social-links", {
+    method: "GET",
+  });
+}
+
+export async function updateAdminSocialLinks(
+  payload: Partial<Record<keyof AdminSocialLinks, string>>,
+) {
+  return apiRequest<AdminSocialLinks>("/admin/social-links", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function createAdminSystemConfig(payload: {
   key: string;
   value: string;

@@ -2,15 +2,29 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { containerClass } from "../classes";
+import { getSocialLinks, type SocialLink } from "@/services/siteSettings";
 
-const socialIcons = [
-  { name: "LinkedIn", src: "/mdi_linkedin.png" },
-  { name: "Facebook", src: "/ic_baseline-facebook.png" },
-  { name: "Instagram", src: "/ri_instagram-fill.png" },
-  { name: "Twitter", src: "/prime_twitter.png" },
-];
+/** The icon for each platform the site can link to. */
+const SOCIAL_ICONS: Record<SocialLink["platform"], string> = {
+  linkedin: "/mdi_linkedin.png",
+  facebook: "/ic_baseline-facebook.png",
+  instagram: "/ri_instagram-fill.png",
+  x: "/prime_twitter.png",
+};
 
-export function FooterSection() {
+/**
+ * Rendered on the server so the links are in the HTML, not fetched after it.
+ *
+ * The social addresses used to be four `href="#"` anchors: icons that looked
+ * like links, went nowhere, and could only be changed by editing this file.
+ * They are now an administrator-managed setting. Until the business supplies
+ * the real addresses, none are configured and the whole block is absent -
+ * which is why there is no fallback list here. An icon linking to the current
+ * page is worse than no icon.
+ */
+export async function FooterSection() {
+  const socialLinks = await getSocialLinks();
+
   return (
     <footer className="bg-slate-900 py-[84px] pb-9 text-white max-[767px]:py-8 max-[767px]:pb-6">
       <div className={containerClass}>
@@ -94,31 +108,36 @@ export function FooterSection() {
             </div>
 
             {/* On a phone this is one line - the label and the icons beside
-                it - rather than a third stacked column. */}
-            <div className="flex flex-col gap-[11px] max-[767px]:col-span-2 max-[767px]:flex-row max-[767px]:items-center max-[767px]:gap-3">
-              <span className="text-[21px] font-medium leading-8 tracking-[-0.05em] max-[767px]:text-[14px] max-[767px]:leading-[18px]">
-                Follow us
-              </span>
-              <div className="flex items-center gap-2">
-                {socialIcons.map((icon) => (
-                  <a
-                    key={icon.name}
-                    href="#"
-                    aria-label={icon.name}
-                    className="inline-flex h-5 w-5 items-center justify-center transition duration-200 hover:scale-110 hover:opacity-85 active:scale-95"
-                  >
-                    <Image
-                      src={icon.src}
-                      alt=""
-                      aria-hidden
-                      width={24}
-                      height={24}
-                      className="block h-5 w-5 object-contain"
-                    />
-                  </a>
-                ))}
+                it - rather than a third stacked column. Absent entirely while
+                no account is configured, rather than a label over nothing. */}
+            {socialLinks.length > 0 && (
+              <div className="flex flex-col gap-[11px] max-[767px]:col-span-2 max-[767px]:flex-row max-[767px]:items-center max-[767px]:gap-3">
+                <span className="text-[21px] font-medium leading-8 tracking-[-0.05em] max-[767px]:text-[14px] max-[767px]:leading-[18px]">
+                  Follow us
+                </span>
+                <div className="flex items-center gap-2">
+                  {socialLinks.map((link) => (
+                    <a
+                      key={link.platform}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Swift HELP on ${link.label}`}
+                      className="inline-flex h-5 w-5 items-center justify-center transition duration-200 hover:scale-110 hover:opacity-85 active:scale-95"
+                    >
+                      <Image
+                        src={SOCIAL_ICONS[link.platform]}
+                        alt=""
+                        aria-hidden
+                        width={24}
+                        height={24}
+                        className="block h-5 w-5 object-contain"
+                      />
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="justify-self-end self-end max-[1100px]:col-span-2 max-[1100px]:justify-self-start max-[767px]:col-span-1">
