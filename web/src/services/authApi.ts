@@ -35,6 +35,12 @@ export type SignupPayload = {
   password: string;
   role: BackendRole;
   referralCode?: string;
+  /**
+   * The country the site was being browsed in, so the legal documents the new
+   * account is recorded as accepting are that country's versions. It cannot
+   * create an acceptance of a document that is not published.
+   */
+  country?: string;
 };
 
 export type SignupResponse = {

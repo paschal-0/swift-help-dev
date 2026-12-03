@@ -19,6 +19,11 @@ import {
 import { motion, type Variants } from "framer-motion";
 import { toast } from "sonner";
 import { getApiErrorMessage, signup, toBackendRole } from "@/services/authApi";
+import {
+  getPublicLegalDocuments,
+  readActiveCountry,
+  type PublicLegalEntry,
+} from "@/services/legalApi";
 import { useBlurValidationToast } from "@/lib/useBlurValidationToast";
 
 const containerVariants: Variants = {
@@ -266,6 +271,29 @@ export function GetStartedaccountPage() {
     );
   }, [refParam]);
 
+  // Which legal documents actually exist, so this form can name the ones it
+  // is asking agreement to and no others. Until the approved text is
+  // published there are none, and the sentence below is absent rather than
+  // claiming agreement to documents nobody has written.
+  const [legalDocuments, setLegalDocuments] = useState<PublicLegalEntry[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void getPublicLegalDocuments().then((documents) => {
+      if (!cancelled) setLegalDocuments(documents);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const agreementLinks = ["terms", "privacy"]
+    .map((slug) =>
+      legalDocuments.find(
+        (document) => document.slug === slug && document.published,
+      ),
+    )
+    .filter((document): document is PublicLegalEntry => Boolean(document));
+
   useEffect(() => {
     if (!hasInteracted) {
       return;
@@ -291,6 +319,9 @@ export function GetStartedaccountPage() {
         phoneNumber: normalizedPhone,
         password: trimmedPassword,
         role: toBackendRole(role),
+        // So the agreement recorded at signup is against this country's
+        // version of each document, where there is one.
+        ...(readActiveCountry() ? { country: readActiveCountry() } : {}),
         ...(trimmedReferralCode ? { referralCode: trimmedReferralCode } : {}),
       });
 
@@ -534,9 +565,32 @@ export function GetStartedaccountPage() {
                 </div>
               </div>
 
-              <p className="mt-5 w-full text-[12px] font-semibold leading-4 tracking-[-0.04em] text-black sm:text-[13px] sm:leading-4 xl:mt-7 xl:text-[14px] xl:leading-[17px] xl:tracking-[-0.05em]">
-                By continuing, you agree to our Terms of Service and Privacy Policy.
-              </p>
+              {/* Names only the documents that are actually published, and
+                  links to them. It used to name two documents that did not
+                  exist and linked to neither, which is not an agreement to
+                  anything. Absent entirely while none is published. */}
+              {agreementLinks.length > 0 ? (
+                <p className="mt-5 w-full text-[12px] font-semibold leading-4 tracking-[-0.04em] text-black sm:text-[13px] sm:leading-4 xl:mt-7 xl:text-[14px] xl:leading-[17px] xl:tracking-[-0.05em]">
+                  By continuing, you agree to our{" "}
+                  {agreementLinks.map((document, index) => (
+                    <span key={document.slug}>
+                      {index > 0
+                        ? index === agreementLinks.length - 1
+                          ? " and "
+                          : ", "
+                        : null}
+                      <Link
+                        href={`/legal/${document.slug}`}
+                        target="_blank"
+                        className="text-[#1565C0] underline underline-offset-2"
+                      >
+                        {document.title}
+                      </Link>
+                    </span>
+                  ))}
+                  .
+                </p>
+              ) : null}
 
               <button
                 type="submit"
