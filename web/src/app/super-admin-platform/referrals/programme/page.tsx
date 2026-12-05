@@ -75,10 +75,12 @@ const EMPTY_DIRECT_COSTS = {
   percentageOfCommission: 0,
   video: {
     perParticipantMinuteMinor: 0,
+    billingBasis: "scheduled" as const,
     recordingPerMinuteMinor: 0,
     confirmedAgainstInvoice: false,
+    zeroIsEvidenceBased: false,
   },
-  ai: { models: [], confirmedAgainstInvoice: false },
+  ai: { models: [], confirmedAgainstInvoice: false, zeroIsEvidenceBased: false },
 };
 
 /** Where an event's direct service cost came from, in words. */
@@ -1269,6 +1271,36 @@ function AiModelRates({
               }
             />
             <NumberField
+              label={`Audio in, per million (${currency})`}
+              value={model.audioInputPerMillionMinor / 100}
+              step="0.0001"
+              onChange={(value) =>
+                update(index, {
+                  audioInputPerMillionMinor: Math.round(value * 100),
+                })
+              }
+            />
+            <NumberField
+              label={`Audio out, per million (${currency})`}
+              value={model.audioOutputPerMillionMinor / 100}
+              step="0.0001"
+              onChange={(value) =>
+                update(index, {
+                  audioOutputPerMillionMinor: Math.round(value * 100),
+                })
+              }
+            />
+            <NumberField
+              label={`Cached audio in, per million (${currency})`}
+              value={model.cachedAudioInputPerMillionMinor / 100}
+              step="0.0001"
+              onChange={(value) =>
+                update(index, {
+                  cachedAudioInputPerMillionMinor: Math.round(value * 100),
+                })
+              }
+            />
+            <NumberField
               label={`Audio, per minute (${currency})`}
               value={model.audioPerMinuteMinor / 100}
               step="0.0001"
@@ -1277,6 +1309,12 @@ function AiModelRates({
               }
             />
           </div>
+
+          <p className="mt-3 text-[13px] leading-5 text-[#64748B]">
+            The realtime models price audio tokens well above text. Left at
+            zero, audio is billed at the text rate above, which understates a
+            voice session rather than overstating it.
+          </p>
         </div>
       ))}
 
@@ -1290,6 +1328,9 @@ function AiModelRates({
               inputPerMillionMinor: 0,
               cachedInputPerMillionMinor: 0,
               outputPerMillionMinor: 0,
+              audioInputPerMillionMinor: 0,
+              audioOutputPerMillionMinor: 0,
+              cachedAudioInputPerMillionMinor: 0,
               audioPerMinuteMinor: 0,
             },
           ])
@@ -1423,6 +1464,12 @@ function BreakdownPanel({
   const estimated = counted.filter(
     (row) => row.breakdown?.processingBasis === "estimated",
   ).length;
+  // The business asked that a missing meter never look like a measured zero.
+  // This is the count that says so on the face of the breakdown.
+  const unmetered = counted.filter(
+    (row) =>
+      row.breakdown && !(row.breakdown.videoMetered && row.breakdown.aiMetered),
+  ).length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-6">
@@ -1496,6 +1543,20 @@ function BreakdownPanel({
             note="Measured from the latest settlement"
           />
         </dl>
+
+        {unmetered > 0 ? (
+          <p className="mt-5 rounded-[14px] bg-[#FFF7ED] p-4 text-[14px] leading-5 text-[#9A3412]">
+            {unmetered} of the {counted.length} settled{" "}
+            {counted.length === 1 ? "item" : "items"} counted here had no
+            video or AI usage recorded against{" "}
+            {unmetered === 1 ? "it" : "them"}, so{" "}
+            {unmetered === 1 ? "its" : "their"} service cost is the configured
+            allowance rather than a measurement. Where that allowance is zero,
+            the cost is zero because nothing was metered, not because nothing
+            was spent, and this reward is funded by a margin that is
+            correspondingly overstated.
+          </p>
+        ) : null}
 
         {counted.length ? (
           <section className="mt-6">
@@ -1679,10 +1740,25 @@ function EventTable({
                       : "--"}
                   </td>
                   <td className="py-2 pr-4 text-[13px] text-[#64748B]">
-                    {row.breakdown
-                      ? DIRECT_BASIS_LABELS[row.breakdown.directCostBasis] ??
-                        row.breakdown.directCostBasis
-                      : "--"}
+                    {row.breakdown ? (
+                      <>
+                        {DIRECT_BASIS_LABELS[row.breakdown.directCostBasis] ??
+                          row.breakdown.directCostBasis}
+                        {row.breakdown.videoMetered &&
+                        row.breakdown.aiMetered ? null : (
+                          <span className="ml-2 rounded-full bg-[#FFF7ED] px-2 py-0.5 text-[12px] font-medium text-[#9A3412]">
+                            {!row.breakdown.videoMetered &&
+                            !row.breakdown.aiMetered
+                              ? "no meter"
+                              : row.breakdown.videoMetered
+                                ? "no AI meter"
+                                : "no video meter"}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      "--"
+                    )}
                   </td>
                   {rows.some((candidate) => candidate.reason) ? (
                     <td className="py-2">
@@ -1719,6 +1795,11 @@ function totalCost(rows: ReferralLedgerEvent[]): ReferralCostBreakdown {
         provider: total.provider ?? part.provider,
         processingBasis: total.processingBasis,
         directCostBasis: total.directCostBasis,
+        videoMetered: total.videoMetered || part.videoMetered,
+        aiMetered: total.aiMetered || part.aiMetered,
+        videoBillingBasis: part.videoBillingBasis,
+        participantMinutes:
+          total.participantMinutes + part.participantMinutes,
         processingFeeMinor:
           total.processingFeeMinor + part.processingFeeMinor,
         processingBufferMinor:
@@ -1739,6 +1820,10 @@ function totalCost(rows: ReferralLedgerEvent[]): ReferralCostBreakdown {
       provider: null,
       processingBasis: "unrated",
       directCostBasis: "none",
+      videoMetered: false,
+      aiMetered: false,
+      videoBillingBasis: "scheduled",
+      participantMinutes: 0,
       processingFeeMinor: 0,
       processingBufferMinor: 0,
       directServiceCostMinor: 0,

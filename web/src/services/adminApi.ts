@@ -2682,6 +2682,13 @@ export type ReferralProcessorRates = {
 export type ReferralVideoRates = {
   /** Minor units per participant minute. Zero means video is not costed. */
   perParticipantMinuteMinor: number;
+  /**
+   * Which quantity the cost is taken from: the provider's published formula
+   * (head count times call length) or each participant's connected time.
+   */
+  billingBasis: "scheduled" | "measured";
+  /** That a rate of zero is a finding, not an empty field. */
+  zeroIsEvidenceBased?: boolean;
   /** What a recording costs per minute, where one was made. */
   recordingPerMinuteMinor: number;
   /** False while this is still the provider's published list price. */
@@ -2694,6 +2701,15 @@ export type ReferralAiModelRate = {
   inputPerMillionMinor: number;
   cachedInputPerMillionMinor: number;
   outputPerMillionMinor: number;
+  /**
+   * What audio tokens cost, which the realtime models price well above text.
+   * Left at zero they fall back to the text rate, which understates a voice
+   * session.
+   */
+  audioInputPerMillionMinor: number;
+  audioOutputPerMillionMinor: number;
+  cachedAudioInputPerMillionMinor: number;
+  /** For models billed by audio length rather than by token. */
   audioPerMinuteMinor: number;
 };
 
@@ -2701,6 +2717,8 @@ export type ReferralAiRates = {
   models: ReferralAiModelRate[];
   /** False while these are still the provider's published list price. */
   confirmedAgainstInvoice: boolean;
+  /** That an empty or zero rate card is a finding, not an empty field. */
+  zeroIsEvidenceBased?: boolean;
 };
 
 /** Video infrastructure, AI usage, support: the costs beyond the processor. */
@@ -2839,6 +2857,14 @@ export type ReferralCostBreakdown = {
   allowanceCostMinor: number;
   /** Whether the direct costs were measured, modelled, or neither. */
   directCostBasis: ReferralDirectCostBasis;
+  /** False where no presence events were found for this consultation. */
+  videoMetered: boolean;
+  /** False where no AI usage was recorded against it. */
+  aiMetered: boolean;
+  /** Which quantity the video cost was taken from. */
+  videoBillingBasis: "scheduled" | "measured";
+  /** The participant minutes behind it, for reconciling against an invoice. */
+  participantMinutes: number;
   /** A fee the processor charged to issue a refund. */
   refundFeeMinor: number;
   nonRefundableFeeMinor: number;
@@ -3005,4 +3031,31 @@ export function writeOffReferralAdjustment(
     `/admin/referrals/adjustments/${adjustmentId}/write-off`,
     { method: "POST", body: JSON.stringify(body) },
   );
+}
+
+/** Which models were actually called, and how much. */
+export type ReferralAiUsageReport = {
+  from: string;
+  to: string;
+  totalRequests: number;
+  models: Array<{
+    model: string;
+    requests: number;
+    purposes: string[];
+    attributedRequests: number;
+    unattributedRequests: number;
+    inputTokens: number;
+    outputTokens: number;
+    cachedInputTokens: number;
+    audioInputTokens: number;
+    audioOutputTokens: number;
+    cachedAudioInputTokens: number;
+    audioSeconds: number;
+  }>;
+};
+
+export function getReferralAiUsageReport() {
+  return apiRequest<ReferralAiUsageReport>("/admin/referrals/ai-usage-report", {
+    method: "GET",
+  });
 }
