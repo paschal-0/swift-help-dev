@@ -3,12 +3,22 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
+import {
+  LATE_CANCELLATION_WINDOW_HOURS,
+  isLateCancellation,
+  lateCancellationRefundMinor,
+} from "@/services/lateCancellation";
+
 /**
- * Cancelling refunds the patient in full, so it is never a single press.
+ * Cancelling moves money, so it is never a single press.
  *
  * The dialog says what happens to the money before anything happens to it,
  * asks why, and keeps the safe option as the one under the thumb. Confirming
  * is the deliberate act; dismissing changes nothing.
+ *
+ * A patient cancelling inside a day of the appointment keeps only half the
+ * fee back. That is the one case where the figure shown here is not the whole
+ * amount, and it is shown before the press rather than discovered after it.
  */
 
 type CancelConsultationDialogProps = {
@@ -25,6 +35,12 @@ type CancelConsultationDialogProps = {
   /** What the patient paid, in minor units, when known. */
   amountMinor?: number | null;
   currency?: string | null;
+  /**
+   * When the appointment is due to start, so the dialog can tell a patient
+   * cancelling late what it will cost. Unknown means the full refund applies,
+   * which is what the backend does with an unknown start time too.
+   */
+  startsAt?: string | Date | null;
   busy?: boolean;
   onKeep: () => void;
   onConfirm: (reason: string) => void;
@@ -98,6 +114,7 @@ function CancelConsultationForm({
   consultationLabel,
   amountMinor,
   currency,
+  startsAt,
   busy = false,
   onKeep,
   onConfirm,
@@ -107,6 +124,18 @@ function CancelConsultationForm({
 
   const isDispute = variant === "dispute";
   const amount = formatAmount(amountMinor, currency);
+  // Only a patient is ever charged for cancelling. A professional pulling out
+  // returns the whole payment however late it happens.
+  const isLate =
+    !isDispute && actor === "patient" && isLateCancellation(startsAt);
+  const refunded = isLate
+    ? formatAmount(
+        typeof amountMinor === "number"
+          ? lateCancellationRefundMinor(amountMinor)
+          : null,
+        currency,
+      )
+    : amount;
   const isOther = choice === "Something else";
   const reason = isOther ? detail.trim() : choice;
   const canConfirm = reason.length > 0 && !busy;
@@ -165,16 +194,33 @@ function CancelConsultationForm({
               What happens to the payment
             </p>
             <ul className="mt-1.5 space-y-1 text-[13px] leading-5 text-[#7F1D1D]">
-              <li>
-                {amount
-                  ? `The full ${amount} goes back to the patient.`
-                  : "The patient is refunded in full."}
-              </li>
-              <li>
-                {actor === "professional"
-                  ? "You earn nothing from this appointment, and no commission is charged."
-                  : "The professional earns nothing from this appointment."}
-              </li>
+              {isLate ? (
+                <>
+                  <li>
+                    This is less than {LATE_CANCELLATION_WINDOW_HOURS} hours
+                    before the appointment, so half the fee stays with the
+                    professional for the time they held.
+                  </li>
+                  <li>
+                    {refunded
+                      ? `${refunded} goes back to you. The rest does not.`
+                      : "Half the payment goes back to you. The rest does not."}
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    {amount
+                      ? `The full ${amount} goes back to the patient.`
+                      : "The patient is refunded in full."}
+                  </li>
+                  <li>
+                    {actor === "professional"
+                      ? "You earn nothing from this appointment, and no commission is charged."
+                      : "The professional earns nothing from this appointment."}
+                  </li>
+                </>
+              )}
             </ul>
           </div>
         )}
