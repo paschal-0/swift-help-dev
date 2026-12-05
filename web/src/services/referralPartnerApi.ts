@@ -28,8 +28,21 @@ export type ReferralMarketRules = {
 export type ReferralPartnerBalance = {
   currency: string;
   accruedMinor: number;
+  /** What the rewards came to before anything is taken off. */
   availableMinor: number;
   paidMinor: number;
+  /**
+   * An earlier overpayment being recovered out of this balance.
+   *
+   * Arises where a reward was paid and a refund later reduced the margin
+   * behind it. Recovered only by netting against what is earned next, never
+   * by debiting the partner.
+   */
+  owedBackMinor: number;
+  /** What the transfer itself costs, held back before the money is sent. */
+  payoutFeeMinor: number;
+  /** What the partner would actually receive. The figure to show them. */
+  withdrawableMinor: number;
 };
 
 export type ReferralPartnerOverview = {
@@ -78,12 +91,38 @@ export function withdrawalBlockReason(
   if (!market.payoutsEnabled) {
     return "Referral payouts are not open in your market yet. Your balance is safe and will be here when they are.";
   }
+  // Said before the minimum, because it explains why the figure is smaller
+  // than the rewards behind it. A partner who is shown one number and paid a
+  // smaller one has been misled however correct the smaller number is.
+  const balance = overview.balances.find(
+    (entry) => entry.currency === currency,
+  );
+  if (balance && balance.owedBackMinor > 0) {
+    const owed = formatAmount(balance.owedBackMinor, currency);
+    return `${owed} of this balance is recovering an earlier reward that was paid before a refund reduced the margin behind it. The rest is yours to withdraw, and nothing will be taken from your bank account.`;
+  }
+  if (amountMinor > 0 && balance && amountMinor > balance.withdrawableMinor) {
+    return `You can withdraw ${formatAmount(balance.withdrawableMinor, currency)} right now, once the transfer charge is accounted for.`;
+  }
   if (amountMinor > 0 && amountMinor < market.minimumWithdrawalMinor) {
-    const minimum = new Intl.NumberFormat(
-      currency === "NGN" ? "en-NG" : "en-GB",
-      { style: "currency", currency, maximumFractionDigits: 0 },
-    ).format(market.minimumWithdrawalMinor / 100);
-    return `The smallest withdrawal in your market is ${minimum}.`;
+    return `The smallest withdrawal in your market is ${formatAmount(
+      market.minimumWithdrawalMinor,
+      currency,
+      0,
+    )}.`;
   }
   return null;
+}
+
+/** A minor-unit amount in the partner's own currency. */
+function formatAmount(
+  minor: number,
+  currency: string,
+  maximumFractionDigits = 2,
+) {
+  return new Intl.NumberFormat(currency === "NGN" ? "en-NG" : "en-GB", {
+    style: "currency",
+    currency,
+    maximumFractionDigits,
+  }).format(minor / 100);
 }
