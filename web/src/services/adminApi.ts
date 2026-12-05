@@ -2724,6 +2724,24 @@ export type ReferralCostModel = {
   directCosts: ReferralDirectCosts;
 };
 
+/** The rails a market can pay partners out on. */
+export type ReferralPayoutProviderName =
+  | "paystack_transfer"
+  | "stripe_connect"
+  | "stripe_global_payouts"
+  | "wise"
+  | "manual";
+
+export type ReferralPayoutProvider = {
+  name: ReferralPayoutProviderName;
+  /** What one payout costs, in minor units. Reserved before the money goes. */
+  feeMinor: number;
+  /** False until the rail is actually approved and built. */
+  available: boolean;
+  /** False while the fee is still the provider's published list price. */
+  confirmedAgainstInvoice: boolean;
+};
+
 export type ReferralMarket = {
   countryCode: string;
   currency: string;
@@ -2751,6 +2769,16 @@ export type ReferralMarket = {
    * does not mean non-zero - a business may decide these are nil.
    */
   serviceCostsReviewed: boolean;
+  /**
+   * The rail that pays partners out here, or null where there is none.
+   *
+   * Null is the honest state for sterling: Stripe Connect pays out a
+   * connected account's own balance and a patient or organisation partner
+   * has none.
+   */
+  payoutProvider: ReferralPayoutProvider | null;
+  /** What one transfer costs, which a payable balance is already net of. */
+  payoutFeeMinor: number;
   /** Why this market may not be switched on. Empty means it may. */
   activationBlockers: string[];
 };
@@ -2933,5 +2961,48 @@ export function reconcileReferralRewards() {
   return apiRequest<{ total: number; refreshed: number; failed: number }>(
     "/admin/referrals/reconcile",
     { method: "POST" },
+  );
+}
+
+/** An overpayment: a reward paid before a refund cut the margin behind it. */
+export type ReferralAdjustment = {
+  id: string;
+  referrerUserId: string;
+  rewardId: string;
+  countryCode: string | null;
+  currency: string | null;
+  amountMinor: string;
+  recoveredMinor: string;
+  status: "outstanding" | "recovered" | "written_off";
+  reason: "refund_after_payout" | "chargeback_after_payout" | "manual";
+  paidMinor: string;
+  supportedMinor: string;
+  note: string | null;
+  resolvedByAdminId: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+};
+
+export function listReferralAdjustments(params: {
+  status?: string;
+  partnerUserId?: string;
+} = {}) {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.partnerUserId) query.set("partnerUserId", params.partnerUserId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiRequest<ReferralAdjustment[]>(
+    `/admin/referrals/adjustments${suffix}`,
+    { method: "GET" },
+  );
+}
+
+export function writeOffReferralAdjustment(
+  adjustmentId: string,
+  body: { note: string },
+) {
+  return apiRequest<ReferralAdjustment>(
+    `/admin/referrals/adjustments/${adjustmentId}/write-off`,
+    { method: "POST", body: JSON.stringify(body) },
   );
 }

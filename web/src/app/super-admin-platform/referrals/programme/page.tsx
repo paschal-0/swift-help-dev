@@ -13,7 +13,11 @@ import {
   type ReferralLedgerEvent,
   type ReferralMarket,
   type ReferralProcessorName,
+  listReferralAdjustments,
+  writeOffReferralAdjustment,
+  type ReferralAdjustment,
   type ReferralAiModelRate,
+  type ReferralPayoutProviderName,
   type ReferralProcessorRates,
   type ReferralVideoRates,
   type ReferralProgrammeView,
@@ -84,6 +88,27 @@ const DIRECT_BASIS_LABELS: Record<string, string> = {
   none: "Nothing measured or configured",
 };
 
+/** The rails, named as somebody choosing one would recognise them. */
+const PAYOUT_PROVIDER_LABELS: Record<ReferralPayoutProviderName, string> = {
+  paystack_transfer: "Paystack Transfers",
+  stripe_connect: "Stripe Connect",
+  stripe_global_payouts: "Stripe Global Payouts",
+  wise: "Wise Business",
+  manual: "Paid by hand",
+};
+
+const ADJUSTMENT_STATUS_LABELS: Record<string, string> = {
+  outstanding: "Owed",
+  recovered: "Recovered",
+  written_off: "Written off",
+};
+
+const ADJUSTMENT_REASON_LABELS: Record<string, string> = {
+  refund_after_payout: "Refund after payout",
+  chargeback_after_payout: "Chargeback after payout",
+  manual: "Raised by an administrator",
+};
+
 const PROCESSOR_LABELS: Record<ReferralProcessorName, string> = {
   stripe: "Stripe",
   paystack: "Paystack",
@@ -135,6 +160,7 @@ function formatDate(value: string | null) {
 export default function ReferralProgrammeRoute() {
   const [programme, setProgramme] = useState<ReferralProgrammeView | null>(null);
   const [rewards, setRewards] = useState<ReferralRewardRow[]>([]);
+  const [adjustments, setAdjustments] = useState<ReferralAdjustment[]>([]);
   const [selected, setSelected] = useState<ReferralRewardBreakdown | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -142,12 +168,14 @@ export default function ReferralProgrammeRoute() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [config, rows] = await Promise.all([
+      const [config, rows, owed] = await Promise.all([
         getReferralProgramme(),
         listReferralRewards({ limit: 100 }),
+        listReferralAdjustments(),
       ]);
       setProgramme(config);
       setRewards(rows);
+      setAdjustments(owed);
     } catch (error) {
       toast.error(getApiErrorMessage(error));
     } finally {
@@ -253,6 +281,7 @@ export default function ReferralProgrammeRoute() {
           </section>
 
           <RewardTable rewards={rewards} onOpen={openBreakdown} />
+          <AdjustmentTable adjustments={adjustments} onChanged={load} />
         </>
       )}
 
@@ -932,6 +961,39 @@ function MarketCard({
         </span>
       </label>
 
+      <h3 className="mt-7 text-[15px] font-semibold text-[#334155]">
+        How partners are paid
+      </h3>
+      {draft.payoutProvider ? (
+        <>
+          <p className="mt-1 max-w-[760px] text-[14px] leading-5 text-[#64748B]">
+            {PAYOUT_PROVIDER_LABELS[draft.payoutProvider.name] ??
+              draft.payoutProvider.name}
+            , at {formatMinor(draft.payoutProvider.feeMinor, draft.currency)} a
+            transfer. That charge is reserved out of a partner&apos;s balance
+            before the money is sent rather than deducted afterwards, so the
+            figure they are shown is what they receive, and the reward plus
+            the charge stay inside the margin the reward was capped at. One
+            charge per transfer, not one per reward.
+          </p>
+          {draft.payoutProvider.available ? null : (
+            <p className="mt-3 rounded-[14px] bg-[#FFF7ED] p-4 text-[14px] leading-5 text-[#9A3412]">
+              This rail is chosen but not yet approved and built, so the market
+              cannot pay on it.
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="mt-3 rounded-[14px] bg-[#FFF7ED] p-4 text-[14px] leading-5 text-[#9A3412]">
+          No payout rail is configured for {draft.countryCode}, so there is no
+          way to send a partner their money and the market cannot go live.
+          Stripe Connect pays out a connected account&apos;s own balance, which
+          a patient or an organisation partner does not have, so an ordinary
+          Connect payout is not the mechanism here. Configuring a rail is a
+          deliberate change made once the provider has approved the use case.
+        </p>
+      )}
+
       <label className="mt-6 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
         <input
           type="checkbox"
@@ -974,6 +1036,152 @@ function MarketCard({
  * redeployed. The id has to match exactly what is sent to the provider: a
  * typo here does not error, it silently costs that model's usage at nothing.
  */
+/**
+ * Rewards paid before a refund cut the margin behind them.
+ *
+ * Deliberately a separate table from the rewards. A paid reward is a record
+ * of what happened and is never edited; this is a record of what the business
+ * is owed, and reading both is how the two are reconciled.
+ */
+function AdjustmentTable({
+  adjustments,
+  onChanged,
+}: {
+  adjustments: ReferralAdjustment[];
+  onChanged: () => Promise<void>;
+}) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const writeOff = async (adjustment: ReferralAdjustment) => {
+    const note = window.prompt(
+      "Why is this overpayment not being pursued? This is recorded against the decision.",
+    );
+    if (!note?.trim()) return;
+
+    setBusyId(adjustment.id);
+    try {
+      await writeOffReferralAdjustment(adjustment.id, { note: note.trim() });
+      toast.success("Written off.");
+      await onChanged();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <section className="rounded-[18px] border border-[#DDE5EF] bg-white p-6">
+      <h2 className="text-[19px] font-semibold tracking-[-0.03em] text-[#0F172A]">
+        Overpayments
+      </h2>
+      <p className="mt-2 max-w-[760px] text-[15px] leading-6 text-[#475569]">
+        A reward that is still pending is simply recalculated when a refund
+        lands. One that has already been paid cannot be: the money has gone,
+        and rewriting the figure would falsify the record. The difference is
+        recorded here instead, and recovered by taking it out of what the
+        partner earns next, in the same market. Nothing here ever debits a
+        partner&apos;s bank account.
+      </p>
+
+      {adjustments.length === 0 ? (
+        <p className="mt-4 text-[15px] text-[#94A3B8]">
+          Nothing is owed. No reward has been paid and then undercut by a
+          refund.
+        </p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[820px] border-collapse text-[14px]">
+            <thead>
+              <tr className="text-left text-[#64748B]">
+                <th className="py-2 pr-4 font-medium">Raised</th>
+                <th className="py-2 pr-4 font-medium">Market</th>
+                <th className="py-2 pr-4 font-medium">Why</th>
+                <th className="py-2 pr-4 font-medium">Paid</th>
+                <th className="py-2 pr-4 font-medium">Funded</th>
+                <th className="py-2 pr-4 font-medium">Owed</th>
+                <th className="py-2 pr-4 font-medium">Recovered</th>
+                <th className="py-2 pr-4 font-medium">Status</th>
+                <th className="py-2 font-medium" />
+              </tr>
+            </thead>
+            <tbody>
+              {adjustments.map((adjustment) => {
+                const owed =
+                  Number(adjustment.amountMinor) -
+                  Number(adjustment.recoveredMinor);
+                return (
+                  <tr key={adjustment.id} className="border-t border-[#EEF2F7]">
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {formatDate(adjustment.createdAt)}
+                    </td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {adjustment.countryCode ?? "--"}
+                    </td>
+                    <td className="py-2 pr-4 text-[13px] text-[#64748B]">
+                      {ADJUSTMENT_REASON_LABELS[adjustment.reason] ??
+                        adjustment.reason}
+                    </td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {formatMinor(
+                        Number(adjustment.paidMinor),
+                        adjustment.currency,
+                      )}
+                    </td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {formatMinor(
+                        Number(adjustment.supportedMinor),
+                        adjustment.currency,
+                      )}
+                    </td>
+                    <td className="py-2 pr-4 whitespace-nowrap font-semibold text-[#0F172A]">
+                      {formatMinor(owed, adjustment.currency)}
+                    </td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      {formatMinor(
+                        Number(adjustment.recoveredMinor),
+                        adjustment.currency,
+                      )}
+                    </td>
+                    <td className="py-2 pr-4 whitespace-nowrap">
+                      <span
+                        className={`rounded-full px-3 py-1 text-[12px] font-semibold ${
+                          adjustment.status === "outstanding"
+                            ? "bg-[#FEF3C7] text-[#92400E]"
+                            : "bg-[#DCFCE7] text-[#166534]"
+                        }`}
+                      >
+                        {ADJUSTMENT_STATUS_LABELS[adjustment.status] ??
+                          adjustment.status}
+                      </span>
+                    </td>
+                    <td className="py-2">
+                      {adjustment.status === "outstanding" ? (
+                        <button
+                          type="button"
+                          onClick={() => void writeOff(adjustment)}
+                          disabled={busyId === adjustment.id}
+                          className="text-[13px] font-medium text-[#B91C1C] underline disabled:opacity-60"
+                        >
+                          Write off
+                        </button>
+                      ) : adjustment.note ? (
+                        <span className="text-[13px] text-[#94A3B8]">
+                          {adjustment.note}
+                        </span>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function AiModelRates({
   models,
   currency,
