@@ -673,6 +673,10 @@ export function PatientAppointmentDetailsPage() {
     try {
       const request = await createPatientConsultationRequest({
         professionalUserId: draft.professionalId,
+        // Carried from the assessment that produced the recommendation, so
+        // what it cost follows the consultation it led to. Absent on a
+        // booking made without one.
+        symptomCheckId: draft.symptomCheckId || undefined,
         consultationLabel:
           draft.careType || draft.reason || "General Consultation",
         urgency:

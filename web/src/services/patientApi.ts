@@ -793,6 +793,15 @@ export function createPatientAppointment(payload: {
   emailReminderEnabled?: boolean;
   smsReminderEnabled?: boolean;
   shareSummaryWithProvider?: boolean;
+  /**
+   * The assessment this booking came from, where it came from one.
+   *
+   * Sent so the AI that produced the recommendation is costed against the
+   * consultation it led to rather than counted as a session that never
+   * converted. Absent on a booking made without an assessment.
+   */
+  symptomCheckId?: string;
+  aiAssistantSessionId?: string;
 }) {
   return apiRequest<PatientAppointment>("/patient/appointments", {
     method: "POST",
@@ -802,6 +811,15 @@ export function createPatientAppointment(payload: {
 
 export function createPatientConsultationRequest(payload: {
   professionalUserId: string;
+  /**
+   * The assessment this request came from, where it came from one.
+   *
+   * Sent so the AI that produced the recommendation is costed against the
+   * consultation this becomes, rather than counted for ever as a session
+   * that never converted.
+   */
+  symptomCheckId?: string;
+  aiAssistantSessionId?: string;
   consultationLabel: string;
   urgency?: "standard" | "urgent";
   reason: string;
