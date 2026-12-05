@@ -692,9 +692,25 @@ export function getPatientAppointment(appointmentId: string) {
   );
 }
 
-export function cancelPatientAppointment(appointmentId: string) {
+export function cancelPatientAppointment(
+  appointmentId: string,
+  options: {
+    reason?: string;
+    /** Omitted means back the way it was paid, which is the safe default. */
+    refundDestination?: "original" | "credit";
+  } = {},
+) {
+  // A DELETE carries no body through most clients, so both travel in the
+  // query string.
+  const query = new URLSearchParams();
+  if (options.reason) query.set("reason", options.reason);
+  if (options.refundDestination) {
+    query.set("refundDestination", options.refundDestination);
+  }
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+
   return apiRequest<PatientAppointment>(
-    `/patient/appointments/${encodeURIComponent(appointmentId)}`,
+    `/patient/appointments/${encodeURIComponent(appointmentId)}${suffix}`,
     { method: "DELETE" },
   );
 }

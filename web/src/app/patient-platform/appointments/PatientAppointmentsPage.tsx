@@ -45,8 +45,6 @@ type AppointmentItem = {
   consultationType: string;
   time: string;
   date: string;
-  /** When it is due to start, so cancelling can say what it will cost. */
-  startsAt: string | null;
   status: AppointmentStatus;
 };
 
@@ -98,26 +96,6 @@ function formatInstantDate(value?: string | null) {
   });
 }
 
-/**
- * When the appointment begins, as an instant.
- *
- * Prefers the instant the backend sends. Falls back to the local date and
- * time it was booked for, which is what the older records carry.
- */
-function appointmentStartsAt(appointment: PatientAppointment): string | null {
-  if (appointment.startsAt) {
-    const parsed = new Date(appointment.startsAt);
-    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
-  }
-  if (!appointment.scheduledDate) return null;
-
-  const startsAt = parseAppointmentDate(appointment.scheduledDate);
-  if (Number.isNaN(startsAt.getTime())) return null;
-  const [hourText, minuteText = "00"] = (appointment.startTime ?? "").split(":");
-  startsAt.setHours(Number(hourText) || 0, Number(minuteText) || 0, 0, 0);
-  return startsAt.toISOString();
-}
-
 function isOverdueUncompletedAppointment(appointment: PatientAppointment) {
   if (!UNFINISHED_APPOINTMENT_STATUSES.includes(appointment.status)) {
     return false;
@@ -158,7 +136,6 @@ function mapAppointment(appointment: PatientAppointment): AppointmentItem {
     consultationType: appointment.reason,
     time: formatInstantTime(appointment.startsAt) ?? formatAppointmentTime(appointment.startTime),
     date: formatInstantDate(appointment.startsAt) ?? formatAppointmentDate(appointment.scheduledDate),
-    startsAt: appointmentStartsAt(appointment),
     status,
   };
 }
@@ -191,7 +168,6 @@ function mapRequest(request: PatientConsultationRequest): AppointmentItem {
       month: "short",
       year: "numeric",
     }),
-    startsAt: Number.isNaN(startAt.getTime()) ? null : startAt.toISOString(),
     status,
   };
 }
@@ -829,7 +805,6 @@ export function PatientAppointmentsPage() {
         open={Boolean(cancellingAppointment)}
         actor="patient"
         consultationLabel={cancellingAppointment?.consultationType ?? null}
-        startsAt={cancellingAppointment?.startsAt ?? null}
         busy={Boolean(cancellingRequestId)}
         onKeep={() => setCancellingAppointment(null)}
         onConfirm={confirmCancelRequest}

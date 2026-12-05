@@ -6,6 +6,10 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { getApiErrorMessage } from "@/services/authApi";
 import {
+  CancelConsultationDialog,
+  type RefundDestination,
+} from "@/components/CancelConsultationDialog";
+import {
   cancelPatientAppointment,
   createPatientConsultationRequest,
   getPatientAppointment,
@@ -472,6 +476,7 @@ export function PatientAppointmentDetailsPage() {
     useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
+  const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
   const [isLoadingDetails, setIsLoadingDetails] = useState(true);
 
   useEffect(() => {
@@ -750,7 +755,25 @@ export function PatientAppointmentDetailsPage() {
     }
   };
 
-  const cancelAppointment = async () => {
+  /**
+   * Opens the confirmation rather than cancelling on the press.
+   *
+   * This used to refund a patient's money on one unguarded button, with no
+   * reason asked and nothing said about where the money was going.
+   */
+  const askToCancelAppointment = () => {
+    if (!appointmentId) return;
+    if (isReadonlyAppointment) {
+      toast.error("Only upcoming appointments can be cancelled.");
+      return;
+    }
+    setIsCancelDialogOpen(true);
+  };
+
+  const cancelAppointment = async (
+    reason: string,
+    refundDestination: RefundDestination,
+  ) => {
     if (!appointmentId) return;
     if (isReadonlyAppointment) {
       toast.error("Only upcoming appointments can be cancelled.");
@@ -758,7 +781,10 @@ export function PatientAppointmentDetailsPage() {
     }
     setIsConfirming(true);
     try {
-      const cancelled = await cancelPatientAppointment(appointmentId);
+      const cancelled = await cancelPatientAppointment(appointmentId, {
+        reason,
+        refundDestination,
+      });
       if (
         cancelled.paymentStatus === "refund_pending" ||
         cancelled.paymentStatus === "partial_refund_pending"
@@ -771,7 +797,7 @@ export function PatientAppointmentDetailsPage() {
         cancelled.paymentStatus === "partially_refunded"
       ) {
         toast.success(
-          "Appointment cancelled. The refundable amount was credited to your SwiftHelp refund wallet.",
+          "Appointment cancelled. The refundable amount is in your Swift HELP credit and will pay for your next consultation.",
         );
       } else if (cancelled.paymentStatus === "review_required") {
         toast.success(
@@ -785,6 +811,7 @@ export function PatientAppointmentDetailsPage() {
       toast.error(getApiErrorMessage(error));
     } finally {
       setIsConfirming(false);
+      setIsCancelDialogOpen(false);
     }
   };
 
@@ -1010,7 +1037,7 @@ export function PatientAppointmentDetailsPage() {
             type="button"
             onClick={
               appointmentId
-                ? cancelAppointment
+                ? askToCancelAppointment
                 : () => setIsEditDetailsOpen(true)
             }
             whileTap={{ scale: 0.985 }}
@@ -1036,6 +1063,17 @@ export function PatientAppointmentDetailsPage() {
         </motion.div>
         )}
       </div>
+
+      <CancelConsultationDialog
+        open={isCancelDialogOpen}
+        actor="patient"
+        consultationLabel={appointment?.reason ?? null}
+        startsAt={appointment?.startsAt ?? null}
+        offerRefundDestination
+        busy={isConfirming}
+        onKeep={() => setIsCancelDialogOpen(false)}
+        onConfirm={cancelAppointment}
+      />
 
       {isEditDetailsOpen && draft ? (
         <AppointmentDetailsEditModal
