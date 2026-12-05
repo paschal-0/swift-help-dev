@@ -9,7 +9,11 @@ import {
   listReferralRewards,
   reconcileReferralRewards,
   saveReferralProgramme,
+  type ReferralCostBreakdown,
+  type ReferralLedgerEvent,
   type ReferralMarket,
+  type ReferralProcessorName,
+  type ReferralProcessorRates,
   type ReferralProgrammeView,
   type ReferralRewardBreakdown,
   type ReferralRewardRow,
@@ -57,6 +61,24 @@ const STATUS_LABELS: Record<string, string> = {
   rejected: "Rejected",
   reversed: "Reversed",
   expired: "Expired",
+};
+
+const PROCESSOR_LABELS: Record<ReferralProcessorName, string> = {
+  stripe: "Stripe",
+  paystack: "Paystack",
+};
+
+/**
+ * Where a processing cost came from, in words.
+ *
+ * The distinction the business asked for: a reported fee is what the
+ * processor charged, an estimated one is what the rate card says it should
+ * have charged, and only the second can be wrong.
+ */
+const BASIS_LABELS: Record<string, string> = {
+  actual: "Reported by the processor",
+  estimated: "Estimated from the rates",
+  unrated: "No rates matched",
 };
 
 /** Why an event was left out, in words rather than in the code's name for it. */
@@ -154,6 +176,24 @@ export default function ReferralProgrammeRoute() {
               share of it and at the advertised rate, whichever is lower. The
               rates below are maximum potential rewards, not amounts owed.
             </p>
+            {programme ? (
+              <p className="mt-3 text-[13px] text-[#64748B]">
+                {programme.version > 0 ? (
+                  <>
+                    Financial settings revision {programme.version}, saved{" "}
+                    {formatDate(programme.updatedAt)}. Every save that changes a
+                    figure takes the next revision and records both sides, so a
+                    reward can be reconciled against the settings it was
+                    calculated under.
+                  </>
+                ) : (
+                  <>
+                    These are the figures the platform ships with. Nobody has
+                    saved a revision yet.
+                  </>
+                )}
+              </p>
+            ) : null}
           </div>
           <div className="flex gap-3">
             <Link
@@ -234,29 +274,103 @@ function MarketCard({
     }
   };
 
-  const EMPTY_COSTS = {
-    gatewayPercentage: 0,
-    gatewayFixedMinor: 0,
-    gatewayCapMinor: 0,
-    gatewayFixedWaivedBelowMinor: 0,
-    otherCostPercentageOfCommission: 0,
-    // Editing a figure never confirms it. Only the tick box below does, and
-    // only deliberately.
+  /** A processor with nothing filled in, for a market that has none yet. */
+  const blankProcessor = (
+    provider: ReferralProcessorName,
+  ): ReferralProcessorRates => ({
+    provider,
+    percentage: 0,
+    fixedMinor: 0,
+    capMinor: 0,
+    fixedWaivedBelowMinor: 0,
+    // The business set this: ten per cent of the estimated fee, never of the
+    // transaction. Pre-filled so a new processor is hedged by default rather
+    // than by somebody remembering.
+    estimateBufferPercentage: 10,
+    disputeFeeMinor: 0,
+    payoutFeeMinor: 0,
+    // Editing a figure never confirms it. Only the tick box does, and only
+    // deliberately.
     confirmedAgainstMerchantAgreement: false,
+  });
+
+  const costModel = draft.costModel ?? {
+    processors: [],
+    directCosts: { perEventMinor: 0, percentageOfCommission: 0 },
   };
 
-  const setCost = (
-    key: keyof NonNullable<ReferralMarket["costModel"]>,
+  const setProcessor = (
+    provider: ReferralProcessorName,
+    key: keyof ReferralProcessorRates,
     value: number | boolean,
   ) =>
-    setDraft((current) => ({
-      ...current,
-      costModel: {
-        ...EMPTY_COSTS,
-        ...(current.costModel ?? {}),
-        [key]: value,
-      },
-    }));
+    setDraft((current) => {
+      const model = current.costModel ?? {
+        processors: [],
+        directCosts: { perEventMinor: 0, percentageOfCommission: 0 },
+      };
+      return {
+        ...current,
+        costModel: {
+          ...model,
+          processors: model.processors.map((rates) =>
+            rates.provider === provider ? { ...rates, [key]: value } : rates,
+          ),
+        },
+      };
+    });
+
+  const setDirectCost = (key: "perEventMinor" | "percentageOfCommission", value: number) =>
+    setDraft((current) => {
+      const model = current.costModel ?? {
+        processors: [],
+        directCosts: { perEventMinor: 0, percentageOfCommission: 0 },
+      };
+      return {
+        ...current,
+        costModel: { ...model, directCosts: { ...model.directCosts, [key]: value } },
+      };
+    });
+
+  const addProcessor = (provider: ReferralProcessorName) =>
+    setDraft((current) => {
+      const model = current.costModel ?? {
+        processors: [],
+        directCosts: { perEventMinor: 0, percentageOfCommission: 0 },
+      };
+      if (model.processors.some((rates) => rates.provider === provider)) {
+        return current;
+      }
+      return {
+        ...current,
+        costModel: {
+          ...model,
+          processors: [...model.processors, blankProcessor(provider)],
+        },
+      };
+    });
+
+  const removeProcessor = (provider: ReferralProcessorName) =>
+    setDraft((current) => {
+      const model = current.costModel;
+      if (!model) return current;
+      return {
+        ...current,
+        costModel: {
+          ...model,
+          processors: model.processors.filter(
+            (rates) => rates.provider !== provider,
+          ),
+        },
+      };
+    });
+
+  const missingProcessors = (
+    Object.keys(PROCESSOR_LABELS) as ReferralProcessorName[]
+  ).filter(
+    (provider) =>
+      !costModel.processors.some((rates) => rates.provider === provider),
+  );
 
   return (
     <article className="rounded-[18px] border border-[#DDE5EF] bg-white p-6">
@@ -417,65 +531,199 @@ function MarketCard({
         What a payment costs, in this market
       </h3>
       <p className="mt-1 max-w-[760px] text-[14px] leading-5 text-[#64748B]">
-        Swift HELP does not record what the payment processor takes, so gross
-        margin is worked out from these rather than read off a transaction.
-        Clear them and no reward in this market accrues anything at all.
+        Where the processor reported what it actually charged, that figure is
+        used and nothing below applies to it. These rates cover the payments
+        where it did not: older ones taken before the fee was recorded, and any
+        the processor returns without one. Clear them all and no reward in this
+        market accrues anything at all.
       </p>
-      <div className="mt-3 grid gap-4 sm:grid-cols-3">
+
+      {costModel.processors.map((rates) => (
+        <div
+          key={rates.provider}
+          className="mt-4 rounded-[14px] border border-[#DDE5EF] p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h4 className="text-[15px] font-semibold text-[#0F172A]">
+                {PROCESSOR_LABELS[rates.provider]}
+              </h4>
+              <span
+                className={`rounded-full px-3 py-1 text-[12px] font-semibold ${
+                  rates.confirmedAgainstMerchantAgreement
+                    ? "bg-[#DCFCE7] text-[#166534]"
+                    : "bg-[#FEF3C7] text-[#92400E]"
+                }`}
+              >
+                {rates.confirmedAgainstMerchantAgreement
+                  ? "Checked against a statement"
+                  : "Published list price"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => removeProcessor(rates.provider)}
+              className="text-[13px] font-medium text-[#B91C1C] underline"
+            >
+              Remove
+            </button>
+          </div>
+
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <NumberField
+              label="Percentage of the full payment"
+              value={rates.percentage}
+              step="0.01"
+              onChange={(value) =>
+                setProcessor(rates.provider, "percentage", value)
+              }
+            />
+            <NumberField
+              label={`Fixed fee (${draft.currency})`}
+              value={rates.fixedMinor / 100}
+              step="0.01"
+              onChange={(value) =>
+                setProcessor(
+                  rates.provider,
+                  "fixedMinor",
+                  Math.round(value * 100),
+                )
+              }
+            />
+            <NumberField
+              label={`Cap on the charge (${draft.currency}, 0 for none)`}
+              value={rates.capMinor / 100}
+              step="0.01"
+              onChange={(value) =>
+                setProcessor(rates.provider, "capMinor", Math.round(value * 100))
+              }
+            />
+            <NumberField
+              label={`Fixed fee waived below (${draft.currency}, 0 for never)`}
+              value={rates.fixedWaivedBelowMinor / 100}
+              step="0.01"
+              onChange={(value) =>
+                setProcessor(
+                  rates.provider,
+                  "fixedWaivedBelowMinor",
+                  Math.round(value * 100),
+                )
+              }
+            />
+            <NumberField
+              label="Safety buffer (% of the estimated fee)"
+              value={rates.estimateBufferPercentage}
+              step="0.1"
+              onChange={(value) =>
+                setProcessor(rates.provider, "estimateBufferPercentage", value)
+              }
+            />
+            <NumberField
+              label={`Chargeback fee (${draft.currency})`}
+              value={rates.disputeFeeMinor / 100}
+              step="0.01"
+              onChange={(value) =>
+                setProcessor(
+                  rates.provider,
+                  "disputeFeeMinor",
+                  Math.round(value * 100),
+                )
+              }
+            />
+            <NumberField
+              label={`Fee to pay a partner out (${draft.currency})`}
+              value={rates.payoutFeeMinor / 100}
+              step="0.01"
+              onChange={(value) =>
+                setProcessor(
+                  rates.provider,
+                  "payoutFeeMinor",
+                  Math.round(value * 100),
+                )
+              }
+            />
+          </div>
+
+          <p className="mt-3 text-[13px] leading-5 text-[#64748B]">
+            The buffer is a percentage of the estimated fee, not of the
+            transaction: 10% of an estimated {formatMinor(50, draft.currency)}{" "}
+            is {formatMinor(5, draft.currency)}, where 10% of a{" "}
+            {formatMinor(2000, draft.currency)} payment would be{" "}
+            {formatMinor(200, draft.currency)}. It is never added to a fee the
+            processor reported, because there is nothing left to hedge once the
+            real number is known.
+          </p>
+
+          <label className="mt-3 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
+            <input
+              type="checkbox"
+              checked={rates.confirmedAgainstMerchantAgreement}
+              onChange={(event) =>
+                setProcessor(
+                  rates.provider,
+                  "confirmedAgainstMerchantAgreement",
+                  event.target.checked,
+                )
+              }
+              className="mt-1 h-4 w-4"
+            />
+            <span className="text-[14px] leading-5 text-[#334155]">
+              <strong className="font-semibold text-[#0F172A]">
+                These {PROCESSOR_LABELS[rates.provider]} figures have been
+                checked against the merchant statements.
+              </strong>{" "}
+              Until this is ticked they are the published list price. That is
+              enough to work out a margin and show a partner what they have
+              earned; it is not enough to pay out on, because a negotiated
+              rate, a monthly charge or a card mix with premium and
+              international cards in it would all move it. Payouts stay off
+              until every processor here is ticked.
+            </span>
+          </label>
+        </div>
+      ))}
+
+      {missingProcessors.length ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {missingProcessors.map((provider) => (
+            <button
+              key={provider}
+              type="button"
+              onClick={() => addProcessor(provider)}
+              className="h-[38px] rounded-[12px] border border-[#DDE5EF] px-4 text-[14px] font-medium text-[#334155] transition hover:bg-[#F8FAFC]"
+            >
+              Add {PROCESSOR_LABELS[provider]} rates
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <h3 className="mt-7 text-[15px] font-semibold text-[#334155]">
+        Other direct service costs
+      </h3>
+      <p className="mt-1 max-w-[760px] text-[14px] leading-5 text-[#64748B]">
+        Video infrastructure, AI usage and anything else attributable to
+        delivering the consultation. The reward cap applies to the margin after
+        these, not to the commission after payment processing alone. Both are
+        zero until somebody has measured them: a figure guessed here comes off
+        every partner&apos;s reward on no evidence.
+      </p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <NumberField
-          label="Processor percentage of the full payment"
-          value={draft.costModel?.gatewayPercentage ?? 0}
-          step="0.01"
-          onChange={(value) => setCost("gatewayPercentage", value)}
-        />
-        <NumberField
-          label={`Processor fixed fee (${draft.currency})`}
-          value={(draft.costModel?.gatewayFixedMinor ?? 0) / 100}
-          step="0.01"
-          onChange={(value) => setCost("gatewayFixedMinor", Math.round(value * 100))}
-        />
-        <NumberField
-          label="Other costs, as a percentage of commission"
-          value={draft.costModel?.otherCostPercentageOfCommission ?? 0}
-          step="0.01"
-          onChange={(value) => setCost("otherCostPercentageOfCommission", value)}
-        />
-        <NumberField
-          label={`Cap on the processor charge (${draft.currency}, 0 for none)`}
-          value={(draft.costModel?.gatewayCapMinor ?? 0) / 100}
-          step="0.01"
-          onChange={(value) => setCost("gatewayCapMinor", Math.round(value * 100))}
-        />
-        <NumberField
-          label={`Fixed fee waived below (${draft.currency}, 0 for never)`}
-          value={(draft.costModel?.gatewayFixedWaivedBelowMinor ?? 0) / 100}
+          label={`Per consultation (${draft.currency})`}
+          value={costModel.directCosts.perEventMinor / 100}
           step="0.01"
           onChange={(value) =>
-            setCost("gatewayFixedWaivedBelowMinor", Math.round(value * 100))
+            setDirectCost("perEventMinor", Math.round(value * 100))
           }
+        />
+        <NumberField
+          label="As a percentage of commission"
+          value={costModel.directCosts.percentageOfCommission}
+          step="0.01"
+          onChange={(value) => setDirectCost("percentageOfCommission", value)}
         />
       </div>
-
-      <label className="mt-4 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
-        <input
-          type="checkbox"
-          checked={draft.costModel?.confirmedAgainstMerchantAgreement ?? false}
-          onChange={(event) =>
-            setCost("confirmedAgainstMerchantAgreement", event.target.checked)
-          }
-          className="mt-1 h-4 w-4"
-        />
-        <span className="text-[14px] leading-5 text-[#334155]">
-          <strong className="font-semibold text-[#0F172A]">
-            These figures have been checked against the merchant statements.
-          </strong>{" "}
-          Until this is ticked they are the processor&apos;s published list
-          price. That is enough to work out a margin and show a partner what
-          they have earned; it is not enough to pay out on, because a
-          negotiated rate, a monthly charge or a card mix with premium and
-          international cards in it would all move it.
-        </span>
-      </label>
 
       <label className="mt-6 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
         <input
@@ -625,6 +873,13 @@ function BreakdownPanel({
   const counted = ledger.counted ?? [];
   const excluded = ledger.excluded ?? [];
   const margin = reward.attributableRevenueMinor - reward.attributableCostMinor;
+  const cost = totalCost(counted);
+  const reported = counted.filter(
+    (row) => row.breakdown?.processingBasis === "actual",
+  ).length;
+  const estimated = counted.filter(
+    (row) => row.breakdown?.processingBasis === "estimated",
+  ).length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-6">
@@ -665,7 +920,7 @@ function BreakdownPanel({
           <Figure
             label="Attributable cost"
             value={formatMinor(reward.attributableCostMinor, reward.currency)}
-            note="Processor charges and the configured allowance"
+            note="Processing, buffer and direct service costs"
           />
           <Figure
             label="Gross margin"
@@ -698,6 +953,63 @@ function BreakdownPanel({
             note="Measured from the latest settlement"
           />
         </dl>
+
+        {counted.length ? (
+          <section className="mt-6">
+            <h3 className="text-[15px] font-semibold text-[#334155]">
+              What the cost was made up of
+            </h3>
+            <p className="mt-1 text-[14px] leading-5 text-[#64748B]">
+              Totalled across the {counted.length} settled{" "}
+              {counted.length === 1 ? "item" : "items"} counted above.{" "}
+              {reported > 0 ? (
+                <>
+                  Of those, {reported} used the fee the processor reported
+                  {estimated > 0 ? (
+                    <>
+                      {" "}
+                      and {estimated} fell back to the configured rates plus the
+                      safety buffer
+                    </>
+                  ) : null}
+                  .
+                </>
+              ) : estimated > 0 ? (
+                <>
+                  All of them fell back to the configured rates plus the safety
+                  buffer, because no processor fee was recorded against them.
+                </>
+              ) : null}
+            </p>
+            <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <Figure
+                label="Payment processing"
+                value={formatMinor(cost.processingFeeMinor, reward.currency)}
+                note="What the processor took"
+              />
+              <Figure
+                label="Safety buffer"
+                value={formatMinor(cost.processingBufferMinor, reward.currency)}
+                note="On estimated fees only"
+              />
+              <Figure
+                label="Direct service costs"
+                value={formatMinor(cost.directServiceCostMinor, reward.currency)}
+                note="Video, AI usage and the like"
+              />
+              <Figure
+                label="Fees a refund left behind"
+                value={formatMinor(cost.nonRefundableFeeMinor, reward.currency)}
+                note="Charged on money that went back"
+              />
+              <Figure
+                label="Chargeback fees"
+                value={formatMinor(cost.disputeFeeMinor, reward.currency)}
+                note="Charged whoever wins"
+              />
+            </dl>
+          </section>
+        ) : null}
 
         {ledger.sharedMarginMinor ? (
           <p className="mt-5 rounded-[14px] bg-[#FFF7ED] p-4 text-[14px] leading-5 text-[#9A3412]">
@@ -755,16 +1067,7 @@ function EventTable({
   title: string;
   emptyMessage: string;
   currency: string | null;
-  rows: Array<{
-    sourceId: string;
-    sourceType: string;
-    revenueMinor: number;
-    costMinor: number;
-    marginMinor: number;
-    settledAt: string;
-    reason?: string;
-    marginSharedWithAnotherReferral?: boolean;
-  }>;
+  rows: ReferralLedgerEvent[];
 }) {
   return (
     <section className="mt-6">
@@ -773,7 +1076,7 @@ function EventTable({
         <p className="mt-2 text-[14px] text-[#94A3B8]">{emptyMessage}</p>
       ) : (
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[620px] border-collapse text-[14px]">
+          <table className="w-full min-w-[860px] border-collapse text-[14px]">
             <thead>
               <tr className="text-left text-[#64748B]">
                 <th className="py-2 pr-4 font-medium">Source</th>
@@ -781,6 +1084,7 @@ function EventTable({
                 <th className="py-2 pr-4 font-medium">Revenue</th>
                 <th className="py-2 pr-4 font-medium">Cost</th>
                 <th className="py-2 pr-4 font-medium">Margin</th>
+                <th className="py-2 pr-4 font-medium">Processing cost</th>
                 {rows.some((row) => row.reason) ? (
                   <th className="py-2 font-medium">Why not counted</th>
                 ) : null}
@@ -789,7 +1093,7 @@ function EventTable({
             <tbody>
               {rows.map((row) => (
                 <tr key={row.sourceId} className="border-t border-[#EEF2F7]">
-                  <td className="py-2 pr-4 capitalize">
+                  <td className="py-2 pr-4 capitalize whitespace-nowrap">
                     {row.sourceType}
                     {row.marginSharedWithAnotherReferral ? (
                       <span className="ml-2 rounded-full bg-[#FFF7ED] px-2 py-0.5 text-[12px] font-medium text-[#9A3412]">
@@ -797,10 +1101,24 @@ function EventTable({
                       </span>
                     ) : null}
                   </td>
-                  <td className="py-2 pr-4">{formatDate(row.settledAt)}</td>
-                  <td className="py-2 pr-4">{formatMinor(row.revenueMinor, currency)}</td>
-                  <td className="py-2 pr-4">{formatMinor(row.costMinor, currency)}</td>
-                  <td className="py-2 pr-4">{formatMinor(row.marginMinor, currency)}</td>
+                  <td className="py-2 pr-4 whitespace-nowrap">
+                    {formatDate(row.settledAt)}
+                  </td>
+                  <td className="py-2 pr-4 whitespace-nowrap">
+                    {formatMinor(row.revenueMinor, currency)}
+                  </td>
+                  <td className="py-2 pr-4 whitespace-nowrap">
+                    {formatMinor(row.costMinor, currency)}
+                  </td>
+                  <td className="py-2 pr-4 whitespace-nowrap">
+                    {formatMinor(row.marginMinor, currency)}
+                  </td>
+                  <td className="py-2 pr-4 text-[13px] text-[#64748B]">
+                    {row.breakdown
+                      ? BASIS_LABELS[row.breakdown.processingBasis] ??
+                        row.breakdown.processingBasis
+                      : "--"}
+                  </td>
                   {rows.some((candidate) => candidate.reason) ? (
                     <td className="py-2">
                       {row.reason
@@ -815,5 +1133,45 @@ function EventTable({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * The itemised cost, added up across the events that were counted.
+ *
+ * Summed here rather than stored, because the stored figure is per event and
+ * the question being answered is about the reward as a whole. An event from
+ * before the breakdown was recorded contributes nothing to the itemisation
+ * but still contributes to the total cost, which is why these five can come
+ * to less than the attributable cost above.
+ */
+function totalCost(rows: ReferralLedgerEvent[]): ReferralCostBreakdown {
+  return rows.reduce<ReferralCostBreakdown>(
+    (total, row) => {
+      const part = row.breakdown;
+      if (!part) return total;
+      return {
+        provider: total.provider ?? part.provider,
+        processingBasis: total.processingBasis,
+        processingFeeMinor:
+          total.processingFeeMinor + part.processingFeeMinor,
+        processingBufferMinor:
+          total.processingBufferMinor + part.processingBufferMinor,
+        directServiceCostMinor:
+          total.directServiceCostMinor + part.directServiceCostMinor,
+        nonRefundableFeeMinor:
+          total.nonRefundableFeeMinor + part.nonRefundableFeeMinor,
+        disputeFeeMinor: total.disputeFeeMinor + part.disputeFeeMinor,
+      };
+    },
+    {
+      provider: null,
+      processingBasis: "unrated",
+      processingFeeMinor: 0,
+      processingBufferMinor: 0,
+      directServiceCostMinor: 0,
+      nonRefundableFeeMinor: 0,
+      disputeFeeMinor: 0,
+    },
   );
 }

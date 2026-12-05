@@ -2644,16 +2644,43 @@ export function updateAdminSupportPolicy(body: Partial<SupportPolicy>) {
  * signup. Separate from the older `listAdminReferrals` view, which reports the
  * signup-rate model still shown on the Referrals screen.
  */
-export type ReferralCostModel = {
-  gatewayPercentage: number;
-  gatewayFixedMinor: number;
+export type ReferralProcessorName = "stripe" | "paystack";
+
+export type ReferralProcessorRates = {
+  provider: ReferralProcessorName;
+  /** Percentage of the full payment the processor takes. */
+  percentage: number;
+  /** Fixed amount per transaction, in minor units. */
+  fixedMinor: number;
   /** The most the processor can take on one transaction. Zero means no cap. */
-  gatewayCapMinor: number;
+  capMinor: number;
   /** Gross below which the fixed fee is not charged. Zero means always. */
-  gatewayFixedWaivedBelowMinor: number;
-  otherCostPercentageOfCommission: number;
+  fixedWaivedBelowMinor: number;
+  /**
+   * Added to an *estimated* fee, as a percentage of that fee rather than of
+   * the transaction. Never applied to a fee the processor reported.
+   */
+  estimateBufferPercentage: number;
+  /** What a chargeback costs, in minor units. */
+  disputeFeeMinor: number;
+  /** What paying a partner out costs, in minor units. */
+  payoutFeeMinor: number;
   /** False while these are still the processor's published list price. */
   confirmedAgainstMerchantAgreement: boolean;
+};
+
+/** Video infrastructure, AI usage, support: the costs beyond the processor. */
+export type ReferralDirectCosts = {
+  /** Per settled consultation, in minor units. */
+  perEventMinor: number;
+  /** A further allowance, as a percentage of commission. */
+  percentageOfCommission: number;
+};
+
+export type ReferralCostModel = {
+  /** One entry per processor this market routes through. */
+  processors: ReferralProcessorRates[];
+  directCosts: ReferralDirectCosts;
 };
 
 export type ReferralMarket = {
@@ -2670,12 +2697,21 @@ export type ReferralMarket = {
   maxRewardMinor: Record<string, Record<string, number>>;
   costModel: ReferralCostModel | null;
   costModelConfigured: boolean;
+  /**
+   * Whether every processor's rates have been checked against a statement.
+   * A configured market accrues; only a confirmed one may pay.
+   */
+  costModelConfirmed: boolean;
   /** Why this market may not be switched on. Empty means it may. */
   activationBlockers: string[];
 };
 
 export type ReferralProgrammeView = {
   countries: ReferralMarket[];
+  /** Which revision of the financial settings these are. */
+  version: number;
+  updatedAt: string | null;
+  updatedByAdminId: string | null;
   levelTitles: Record<string, string>;
   levelRequirements: Array<{
     level: number;
@@ -2706,6 +2742,32 @@ export type ReferralRewardRow = {
   fraudRule: string | null;
 };
 
+/** Where an event's processing cost came from. */
+export type ReferralProcessingBasis = "actual" | "estimated" | "unrated";
+
+/** A single event's cost, itemised rather than totalled. */
+export type ReferralCostBreakdown = {
+  provider: ReferralProcessorName | null;
+  processingBasis: ReferralProcessingBasis;
+  processingFeeMinor: number;
+  processingBufferMinor: number;
+  directServiceCostMinor: number;
+  nonRefundableFeeMinor: number;
+  disputeFeeMinor: number;
+};
+
+export type ReferralLedgerEvent = {
+  sourceId: string;
+  sourceType: string;
+  revenueMinor: number;
+  costMinor: number;
+  marginMinor: number;
+  settledAt: string;
+  breakdown?: ReferralCostBreakdown;
+  marginSharedWithAnotherReferral?: boolean;
+  reason?: string;
+};
+
 export type ReferralRewardBreakdown = ReferralRewardRow & {
   referrer: { id: string; name: string; email: string } | null;
   referred: { id: string; name: string; email: string } | null;
@@ -2717,26 +2779,34 @@ export type ReferralRewardBreakdown = ReferralRewardRow & {
     sharedMarginMinor?: number;
     costModel?: ReferralCostModel | null;
     note?: string;
-    counted?: Array<{
-      sourceId: string;
-      sourceType: string;
-      revenueMinor: number;
-      costMinor: number;
-      marginMinor: number;
-      settledAt: string;
-      marginSharedWithAnotherReferral?: boolean;
-    }>;
-    excluded?: Array<{
-      sourceId: string;
-      sourceType: string;
-      revenueMinor: number;
-      costMinor: number;
-      marginMinor: number;
-      settledAt: string;
-      reason: string;
-    }>;
+    counted?: ReferralLedgerEvent[];
+    excluded?: ReferralLedgerEvent[];
   } | null;
 };
+
+/** One saved revision of the financial settings. */
+export type ReferralConfigRevision = {
+  id: string;
+  version: number;
+  changed: boolean;
+  adminId: string | null;
+  adminEmail: string | null;
+  createdAt: string;
+  payoutsActivatedFor: string[];
+  markets: Array<{
+    countryCode: string;
+    payoutsEnabled: boolean;
+    costModelConfigured: boolean;
+    costModelConfirmed: boolean;
+  }>;
+};
+
+export function getReferralConfigHistory() {
+  return apiRequest<ReferralConfigRevision[]>(
+    "/admin/referrals/config/history",
+    { method: "GET" },
+  );
+}
 
 export function getReferralProgramme() {
   return apiRequest<ReferralProgrammeView>("/admin/referrals/config", {
