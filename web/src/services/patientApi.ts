@@ -685,6 +685,57 @@ export function listPatientAppointments() {
   });
 }
 
+/** What a patient holds in Swift HELP credit, and how it got there. */
+export type PatientRefundCredit = {
+  balanceMinor: number;
+  currency: string;
+  entries: Array<{
+    id: string;
+    amountMinor: number;
+    direction: "credit" | "debit";
+    currency: string;
+    type: string | null;
+    referenceType: string | null;
+    referenceId: string | null;
+    createdAt: string;
+  }>;
+};
+
+export function getPatientRefundCredit() {
+  return apiRequest<PatientRefundCredit>("/patient/wallet", { method: "GET" });
+}
+
+/**
+ * Whether credit could pay for this consultation.
+ *
+ * `covers` is the whole question. Credit pays for a consultation outright or
+ * not at all, so there is no part-payment to offer.
+ */
+export type ConsultationCreditOffer = {
+  balanceMinor: number;
+  currency: string;
+  feeMinor: number;
+  covers: boolean;
+};
+
+export function getConsultationCreditOffer(consultationId: string) {
+  return apiRequest<ConsultationCreditOffer>(
+    `/payments/consultations/${encodeURIComponent(consultationId)}/credit`,
+    { method: "GET" },
+  );
+}
+
+export function payConsultationWithCredit(consultationId: string) {
+  return apiRequest<{
+    paidFromCredit?: boolean;
+    alreadyPaid?: boolean;
+    status?: string;
+  }>(
+    `/payments/consultations/${encodeURIComponent(consultationId)}/pay-with-credit`,
+    { method: "POST" },
+  );
+}
+
 export function getPatientAppointment(appointmentId: string) {
   return apiRequest<PatientAppointment>(
     `/patient/appointments/${encodeURIComponent(appointmentId)}`,

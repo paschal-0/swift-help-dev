@@ -5,10 +5,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createAuthenticatedEventSource, getApiErrorMessage } from "@/services/authApi";
 import { CancelConsultationDialog } from "@/components/CancelConsultationDialog";
+import { PayWithCreditDialog } from "@/components/PayWithCreditDialog";
 import {
   cancelPatientConsultationRequest,
   getPatientLiveUrl,
+  getConsultationCreditOffer,
+  getPatientRefundCredit,
   initializePaystackConsultationPayment,
+  payConsultationWithCredit,
+  type ConsultationCreditOffer,
+  type PatientRefundCredit,
   listPatientAppointments,
   listPatientConsultationRequests,
   type PatientAppointment,
@@ -172,6 +178,17 @@ function mapRequest(request: PatientConsultationRequest): AppointmentItem {
   };
 }
 
+function formatCreditAmount(amountMinor: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en-GB", {
+      style: "currency",
+      currency: currency || "GBP",
+    }).format(amountMinor / 100);
+  } catch {
+    return `${(amountMinor / 100).toFixed(2)} ${currency}`;
+  }
+}
+
 function statusClass(status: AppointmentStatus) {
   if (status === "Pending") return "bg-[#E3F2FD] text-[#1565C0]";
   if (status === "Ongoing") return "bg-[#FEF3C7] text-[#B45309]";
@@ -274,6 +291,14 @@ export function PatientAppointmentsPage() {
   const [cancellingAppointment, setCancellingAppointment] =
     useState<AppointmentItem | null>(null);
   const [payingConsultationId, setPayingConsultationId] = useState<string | null>(null);
+  // The credit offer for the consultation about to be paid for, held only
+  // while the question is on screen.
+  const [creditOffer, setCreditOffer] = useState<
+    (ConsultationCreditOffer & { consultationId: string; label: string }) | null
+  >(null);
+  const [refundCredit, setRefundCredit] = useState<PatientRefundCredit | null>(
+    null,
+  );
   const datePickerRef = useRef<HTMLDivElement | null>(null);
 
   const appointments = useMemo(
@@ -327,9 +352,13 @@ export function PatientAppointmentsPage() {
 
     async function loadAppointments() {
       try {
-        const items = await fetchAppointmentItems();
+        const [items, credit] = await Promise.all([
+          fetchAppointmentItems(),
+          getPatientRefundCredit().catch(() => null),
+        ]);
         if (!isMounted) return;
         setFetchedAppointments(items);
+        setRefundCredit(credit);
       } catch (error) {
         if (!isMounted) return;
         toast.error(getApiErrorMessage(error));
@@ -386,7 +415,13 @@ export function PatientAppointmentsPage() {
   }, []);
 
   const refreshAppointments = async () => {
-    setFetchedAppointments(await fetchAppointmentItems());
+    const [items, credit] = await Promise.all([
+      fetchAppointmentItems(),
+      // A balance that cannot be read is not worth failing a page over.
+      getPatientRefundCredit().catch(() => null),
+    ]);
+    setFetchedAppointments(items);
+    setRefundCredit(credit);
   };
 
   const openAppointment = (appointment: AppointmentItem) => {
@@ -436,10 +471,29 @@ export function PatientAppointmentsPage() {
       return;
     }
 
-    setPayingConsultationId(appointment.consultationId);
+    // Offer the credit they already hold before sending them to a card. A
+    // failure here is not worth blocking a payment over: the card still works.
+    const consultationId = appointment.consultationId;
+    const offer = await getConsultationCreditOffer(consultationId).catch(
+      () => null,
+    );
+    if (offer?.covers) {
+      setCreditOffer({
+        ...offer,
+        consultationId,
+        label: appointment.consultationType,
+      });
+      return;
+    }
+
+    await payByCard(consultationId);
+  };
+
+  const payByCard = async (consultationId: string) => {
+    setPayingConsultationId(consultationId);
     try {
       const payment = await initializePaystackConsultationPayment(
-        appointment.consultationId,
+        consultationId,
       );
       if (payment.alreadyPaid) {
         await refreshAppointments();
@@ -457,12 +511,42 @@ export function PatientAppointmentsPage() {
     }
   };
 
+  const payFromCredit = async () => {
+    const offer = creditOffer;
+    if (!offer) return;
+
+    setPayingConsultationId(offer.consultationId);
+    try {
+      await payConsultationWithCredit(offer.consultationId);
+      setCreditOffer(null);
+      await refreshAppointments();
+      toast.success("Paid from your Swift HELP credit. Your appointment is confirmed.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setPayingConsultationId(null);
+    }
+  };
+
   return (
     <article className="mt-[18px] min-h-[681px] rounded-[12px] bg-[#F8FAFC] px-3 pb-6 pt-4 sm:mt-[26px] sm:px-5 sm:pt-[17px] xl:px-[33px] xl:pb-8">
       <div className="flex w-full flex-col gap-3 sm:gap-4 xl:grid xl:grid-cols-[1fr_auto_1fr] xl:items-center">
-        <h1 className="text-[22px] font-medium leading-[30px] tracking-[-0.05em] text-[#334155] sm:text-[24px] sm:leading-[42px]">
-          Appointments
-        </h1>
+        <div>
+          <h1 className="text-[22px] font-medium leading-[30px] tracking-[-0.05em] text-[#334155] sm:text-[24px] sm:leading-[42px]">
+            Appointments
+          </h1>
+          {/* Shown only when there is something in it. A line reading zero
+              every day teaches people to stop seeing the line. */}
+          {refundCredit && refundCredit.balanceMinor > 0 ? (
+            <p className="mt-1 text-[13px] leading-5 text-[#166534]">
+              {formatCreditAmount(
+                refundCredit.balanceMinor,
+                refundCredit.currency,
+              )}{" "}
+              in Swift HELP credit, towards your next consultation.
+            </p>
+          ) : null}
+        </div>
 
         <div className="flex justify-start xl:justify-self-center xl:justify-center">
           <div className="flex h-[49px] w-full max-w-[253px] items-center gap-[9px] rounded-[12px] border border-[#94A3B8] p-[6px] sm:w-[253px]">
@@ -800,6 +884,21 @@ export function PatientAppointmentsPage() {
           </div>
         </div>
       </div>
+
+      <PayWithCreditDialog
+        open={Boolean(creditOffer)}
+        feeMinor={creditOffer?.feeMinor ?? 0}
+        balanceMinor={creditOffer?.balanceMinor ?? 0}
+        currency={creditOffer?.currency ?? "NGN"}
+        consultationLabel={creditOffer?.label ?? null}
+        busy={Boolean(payingConsultationId)}
+        onPayWithCard={() => {
+          const consultationId = creditOffer?.consultationId;
+          setCreditOffer(null);
+          if (consultationId) void payByCard(consultationId);
+        }}
+        onPayWithCredit={payFromCredit}
+      />
 
       <CancelConsultationDialog
         open={Boolean(cancellingAppointment)}
