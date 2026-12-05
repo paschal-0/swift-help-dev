@@ -608,6 +608,9 @@ export type ProfessionalAdvancedPerformance = {
   returningPatients: number;
   repeatPatientRate: number;
   cancellationRate: number;
+  /** Appointments this professional did not attend. */
+  noShowCount?: number;
+  noShowRate?: number;
   averageConsultationMinutes: number;
   busiestDay: string | null;
   busiestHour: number | null;

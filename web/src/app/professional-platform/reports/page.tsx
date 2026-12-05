@@ -1076,6 +1076,15 @@ function ProAnalyticsSection({
             note: "of all consultations",
           },
           {
+            // Counted apart from cancellations because it is a different
+            // thing: a cancellation gives the patient notice, and this does
+            // not. Shown to the professional rather than only held against
+            // them somewhere they cannot see.
+            label: "Appointments missed",
+            value: `${advanced.noShowRate ?? 0}%`,
+            note: `${advanced.noShowCount ?? 0} you did not attend`,
+          },
+          {
             label: "Typical consultation",
             value: `${advanced.averageConsultationMinutes} min`,
             note: "billed time",
