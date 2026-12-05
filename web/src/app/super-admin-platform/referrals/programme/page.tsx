@@ -13,7 +13,9 @@ import {
   type ReferralLedgerEvent,
   type ReferralMarket,
   type ReferralProcessorName,
+  type ReferralAiModelRate,
   type ReferralProcessorRates,
+  type ReferralVideoRates,
   type ReferralProgrammeView,
   type ReferralRewardBreakdown,
   type ReferralRewardRow,
@@ -61,6 +63,25 @@ const STATUS_LABELS: Record<string, string> = {
   rejected: "Rejected",
   reversed: "Reversed",
   expired: "Expired",
+};
+
+/** Nothing metered and nothing configured: where a new market starts. */
+const EMPTY_DIRECT_COSTS = {
+  perEventMinor: 0,
+  percentageOfCommission: 0,
+  video: {
+    perParticipantMinuteMinor: 0,
+    recordingPerMinuteMinor: 0,
+    confirmedAgainstInvoice: false,
+  },
+  ai: { models: [], confirmedAgainstInvoice: false },
+};
+
+/** Where an event's direct service cost came from, in words. */
+const DIRECT_BASIS_LABELS: Record<string, string> = {
+  measured: "Measured from recorded usage",
+  allowance: "The configured allowance",
+  none: "Nothing measured or configured",
 };
 
 const PROCESSOR_LABELS: Record<ReferralProcessorName, string> = {
@@ -289,6 +310,10 @@ function MarketCard({
     estimateBufferPercentage: 10,
     disputeFeeMinor: 0,
     payoutFeeMinor: 0,
+    refundFeeMinor: 0,
+    // Both processors publish that they keep their fee on a refund, so this
+    // is off unless somebody has read a contract that says otherwise.
+    refundReturnsProcessingFee: false,
     // Editing a figure never confirms it. Only the tick box does, and only
     // deliberately.
     confirmedAgainstMerchantAgreement: false,
@@ -296,7 +321,7 @@ function MarketCard({
 
   const costModel = draft.costModel ?? {
     processors: [],
-    directCosts: { perEventMinor: 0, percentageOfCommission: 0 },
+    directCosts: EMPTY_DIRECT_COSTS,
   };
 
   const setProcessor = (
@@ -307,7 +332,7 @@ function MarketCard({
     setDraft((current) => {
       const model = current.costModel ?? {
         processors: [],
-        directCosts: { perEventMinor: 0, percentageOfCommission: 0 },
+        directCosts: EMPTY_DIRECT_COSTS,
       };
       return {
         ...current,
@@ -324,7 +349,7 @@ function MarketCard({
     setDraft((current) => {
       const model = current.costModel ?? {
         processors: [],
-        directCosts: { perEventMinor: 0, percentageOfCommission: 0 },
+        directCosts: EMPTY_DIRECT_COSTS,
       };
       return {
         ...current,
@@ -332,11 +357,65 @@ function MarketCard({
       };
     });
 
+  const setVideo = (
+    key: keyof ReferralVideoRates,
+    value: number | boolean,
+  ) =>
+    setDraft((current) => {
+      const model = current.costModel ?? {
+        processors: [],
+        directCosts: EMPTY_DIRECT_COSTS,
+      };
+      return {
+        ...current,
+        costModel: {
+          ...model,
+          directCosts: {
+            ...model.directCosts,
+            video: { ...model.directCosts.video, [key]: value },
+          },
+        },
+      };
+    });
+
+  const setAiConfirmed = (value: boolean) =>
+    setDraft((current) => {
+      const model = current.costModel ?? {
+        processors: [],
+        directCosts: EMPTY_DIRECT_COSTS,
+      };
+      return {
+        ...current,
+        costModel: {
+          ...model,
+          directCosts: {
+            ...model.directCosts,
+            ai: { ...model.directCosts.ai, confirmedAgainstInvoice: value },
+          },
+        },
+      };
+    });
+
+  const setAiModels = (models: ReferralAiModelRate[]) =>
+    setDraft((current) => {
+      const model = current.costModel ?? {
+        processors: [],
+        directCosts: EMPTY_DIRECT_COSTS,
+      };
+      return {
+        ...current,
+        costModel: {
+          ...model,
+          directCosts: { ...model.directCosts, ai: { ...model.directCosts.ai, models } },
+        },
+      };
+    });
+
   const addProcessor = (provider: ReferralProcessorName) =>
     setDraft((current) => {
       const model = current.costModel ?? {
         processors: [],
-        directCosts: { perEventMinor: 0, percentageOfCommission: 0 },
+        directCosts: EMPTY_DIRECT_COSTS,
       };
       if (model.processors.some((rates) => rates.provider === provider)) {
         return current;
@@ -642,7 +721,45 @@ function MarketCard({
                 )
               }
             />
+            <NumberField
+              label={`Fee to issue a refund (${draft.currency})`}
+              value={rates.refundFeeMinor / 100}
+              step="0.01"
+              onChange={(value) =>
+                setProcessor(
+                  rates.provider,
+                  "refundFeeMinor",
+                  Math.round(value * 100),
+                )
+              }
+            />
           </div>
+
+          <label className="mt-3 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
+            <input
+              type="checkbox"
+              checked={rates.refundReturnsProcessingFee}
+              onChange={(event) =>
+                setProcessor(
+                  rates.provider,
+                  "refundReturnsProcessingFee",
+                  event.target.checked,
+                )
+              }
+              className="mt-1 h-4 w-4"
+            />
+            <span className="text-[14px] leading-5 text-[#334155]">
+              <strong className="font-semibold text-[#0F172A]">
+                {PROCESSOR_LABELS[rates.provider]} returns its processing fee
+                on a full refund.
+              </strong>{" "}
+              Both processors publish that they do not, so this is normally
+              off and the fee stays a cost on a refunded consultation. Tick it
+              only if the merchant agreement actually says otherwise. It never
+              applies to a partial refund: a processor that returns its fee on
+              a full refund does not return part of it on a partial one.
+            </span>
+          </label>
 
           <p className="mt-3 text-[13px] leading-5 text-[#64748B]">
             The buffer is a percentage of the estimated fee, not of the
@@ -725,6 +842,96 @@ function MarketCard({
         />
       </div>
 
+      <h3 className="mt-7 text-[15px] font-semibold text-[#334155]">
+        Video, per participant minute
+      </h3>
+      <p className="mt-1 max-w-[760px] text-[14px] leading-5 text-[#64748B]">
+        Billed per participant minute, so a thirty-minute consultation with two
+        people in it is sixty. Swift HELP measures those from the join and
+        leave events the video provider sends, and costs them at the rate
+        below. A consultation with no presence events recorded falls back to
+        the allowance above rather than being costed at nothing.
+      </p>
+      <p className="mt-2 max-w-[760px] text-[14px] leading-5 text-[#64748B]">
+        Set the rate in {draft.currency}, not in the provider&apos;s own
+        currency. Converting here would apply an exchange rate nobody agreed,
+        and it would move every partner&apos;s reward each time it changed. The
+        provider&apos;s monthly free allowance is not modelled: every
+        consultation is costed at the standard paid rate and the allowance is
+        settled against the invoice, which overstates cost slightly rather than
+        understating it.
+      </p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <NumberField
+          label={`Per participant minute (${draft.currency})`}
+          value={costModel.directCosts.video.perParticipantMinuteMinor / 100}
+          step="0.0001"
+          onChange={(value) =>
+            setVideo("perParticipantMinuteMinor", Math.round(value * 100))
+          }
+        />
+        <NumberField
+          label={`Per minute of recording (${draft.currency})`}
+          value={costModel.directCosts.video.recordingPerMinuteMinor / 100}
+          step="0.0001"
+          onChange={(value) =>
+            setVideo("recordingPerMinuteMinor", Math.round(value * 100))
+          }
+        />
+      </div>
+
+      <label className="mt-3 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
+        <input
+          type="checkbox"
+          checked={costModel.directCosts.video.confirmedAgainstInvoice}
+          onChange={(event) =>
+            setVideo("confirmedAgainstInvoice", event.target.checked)
+          }
+          className="mt-1 h-4 w-4"
+        />
+        <span className="text-[14px] leading-5 text-[#334155]">
+          <strong className="font-semibold text-[#0F172A]">
+            The video cost settings have been reviewed against an invoice.
+          </strong>{" "}
+          Reviewed, not non-zero: if video genuinely costs nothing
+          attributable in this market, tick this with the rate at zero. What
+          the market may not do is go live with nobody having looked. Payouts
+          stay off until this is ticked.
+        </span>
+      </label>
+
+      <h3 className="mt-7 text-[15px] font-semibold text-[#334155]">
+        AI, per model
+      </h3>
+      <p className="mt-1 max-w-[760px] text-[14px] leading-5 text-[#64748B]">
+        Swift HELP records the token count of every model request and which
+        consultation it belonged to. A model with no rate here has its usage
+        costed at nothing rather than at a neighbouring model&apos;s price, so
+        a model in use and missing from this list understates cost. Rates are
+        per million tokens, in {draft.currency}.
+      </p>
+      <AiModelRates
+        models={costModel.directCosts.ai.models}
+        currency={draft.currency}
+        onChange={setAiModels}
+      />
+
+      <label className="mt-3 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
+        <input
+          type="checkbox"
+          checked={costModel.directCosts.ai.confirmedAgainstInvoice}
+          onChange={(event) => setAiConfirmed(event.target.checked)}
+          className="mt-1 h-4 w-4"
+        />
+        <span className="text-[14px] leading-5 text-[#334155]">
+          <strong className="font-semibold text-[#0F172A]">
+            The AI cost settings have been reviewed against an invoice.
+          </strong>{" "}
+          As above: a review that concluded these are nil is a review. Payouts
+          stay off until this is ticked.
+        </span>
+      </label>
+
       <label className="mt-6 flex items-start gap-3 rounded-[14px] bg-[#F8FAFC] p-4">
         <input
           type="checkbox"
@@ -756,6 +963,134 @@ function MarketCard({
         {saving ? "Saving..." : `Save ${draft.countryCode} settings`}
       </button>
     </article>
+  );
+}
+
+/**
+ * The per-model rate card.
+ *
+ * A free-text model id rather than a dropdown, because the models in use are
+ * configured by environment variable and change without this screen being
+ * redeployed. The id has to match exactly what is sent to the provider: a
+ * typo here does not error, it silently costs that model's usage at nothing.
+ */
+function AiModelRates({
+  models,
+  currency,
+  onChange,
+}: {
+  models: ReferralAiModelRate[];
+  currency: string;
+  onChange: (models: ReferralAiModelRate[]) => void;
+}) {
+  const update = (index: number, patch: Partial<ReferralAiModelRate>) =>
+    onChange(
+      models.map((model, position) =>
+        position === index ? { ...model, ...patch } : model,
+      ),
+    );
+
+  return (
+    <div className="mt-3 space-y-3">
+      {models.length === 0 ? (
+        <p className="rounded-[14px] bg-[#FFF7ED] p-4 text-[14px] leading-5 text-[#9A3412]">
+          No model rates are set, so all AI usage in this market is costed at
+          nothing. The margin is overstated by whatever the models actually
+          cost, and every reward funded by it is correspondingly too high.
+        </p>
+      ) : null}
+
+      {models.map((model, index) => (
+        <div
+          key={index}
+          className="rounded-[14px] border border-[#DDE5EF] p-4"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="block flex-1">
+              <span className="text-[13px] font-medium text-[#64748B]">
+                Model id, exactly as it is sent to the provider
+              </span>
+              <input
+                type="text"
+                value={model.model}
+                onChange={(event) =>
+                  update(index, { model: event.target.value })
+                }
+                placeholder="gpt-4o-mini"
+                className="mt-1 h-[40px] w-full rounded-[10px] border border-[#DDE5EF] px-3 text-[14px]"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                onChange(models.filter((_, position) => position !== index))
+              }
+              className="h-[40px] text-[13px] font-medium text-[#B91C1C] underline"
+            >
+              Remove
+            </button>
+          </div>
+
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <NumberField
+              label={`Input, per million tokens (${currency})`}
+              value={model.inputPerMillionMinor / 100}
+              step="0.0001"
+              onChange={(value) =>
+                update(index, { inputPerMillionMinor: Math.round(value * 100) })
+              }
+            />
+            <NumberField
+              label={`Cached input, per million (${currency})`}
+              value={model.cachedInputPerMillionMinor / 100}
+              step="0.0001"
+              onChange={(value) =>
+                update(index, {
+                  cachedInputPerMillionMinor: Math.round(value * 100),
+                })
+              }
+            />
+            <NumberField
+              label={`Output, per million tokens (${currency})`}
+              value={model.outputPerMillionMinor / 100}
+              step="0.0001"
+              onChange={(value) =>
+                update(index, {
+                  outputPerMillionMinor: Math.round(value * 100),
+                })
+              }
+            />
+            <NumberField
+              label={`Audio, per minute (${currency})`}
+              value={model.audioPerMinuteMinor / 100}
+              step="0.0001"
+              onChange={(value) =>
+                update(index, { audioPerMinuteMinor: Math.round(value * 100) })
+              }
+            />
+          </div>
+        </div>
+      ))}
+
+      <button
+        type="button"
+        onClick={() =>
+          onChange([
+            ...models,
+            {
+              model: "",
+              inputPerMillionMinor: 0,
+              cachedInputPerMillionMinor: 0,
+              outputPerMillionMinor: 0,
+              audioPerMinuteMinor: 0,
+            },
+          ])
+        }
+        className="h-[38px] rounded-[12px] border border-[#DDE5EF] px-4 text-[14px] font-medium text-[#334155] transition hover:bg-[#F8FAFC]"
+      >
+        Add a model
+      </button>
+    </div>
   );
 }
 
@@ -993,9 +1328,24 @@ function BreakdownPanel({
                 note="On estimated fees only"
               />
               <Figure
-                label="Direct service costs"
-                value={formatMinor(cost.directServiceCostMinor, reward.currency)}
-                note="Video, AI usage and the like"
+                label="Video"
+                value={formatMinor(cost.videoCostMinor, reward.currency)}
+                note="Measured participant minutes"
+              />
+              <Figure
+                label="AI"
+                value={formatMinor(cost.aiCostMinor, reward.currency)}
+                note="Measured token usage"
+              />
+              <Figure
+                label="Allowance"
+                value={formatMinor(cost.allowanceCostMinor, reward.currency)}
+                note="For what is not metered yet"
+              />
+              <Figure
+                label="Refund fees"
+                value={formatMinor(cost.refundFeeMinor, reward.currency)}
+                note="Charged to send money back"
               />
               <Figure
                 label="Fees a refund left behind"
@@ -1085,6 +1435,7 @@ function EventTable({
                 <th className="py-2 pr-4 font-medium">Cost</th>
                 <th className="py-2 pr-4 font-medium">Margin</th>
                 <th className="py-2 pr-4 font-medium">Processing cost</th>
+                <th className="py-2 pr-4 font-medium">Service cost</th>
                 {rows.some((row) => row.reason) ? (
                   <th className="py-2 font-medium">Why not counted</th>
                 ) : null}
@@ -1117,6 +1468,12 @@ function EventTable({
                     {row.breakdown
                       ? BASIS_LABELS[row.breakdown.processingBasis] ??
                         row.breakdown.processingBasis
+                      : "--"}
+                  </td>
+                  <td className="py-2 pr-4 text-[13px] text-[#64748B]">
+                    {row.breakdown
+                      ? DIRECT_BASIS_LABELS[row.breakdown.directCostBasis] ??
+                        row.breakdown.directCostBasis
                       : "--"}
                   </td>
                   {rows.some((candidate) => candidate.reason) ? (
@@ -1153,12 +1510,18 @@ function totalCost(rows: ReferralLedgerEvent[]): ReferralCostBreakdown {
       return {
         provider: total.provider ?? part.provider,
         processingBasis: total.processingBasis,
+        directCostBasis: total.directCostBasis,
         processingFeeMinor:
           total.processingFeeMinor + part.processingFeeMinor,
         processingBufferMinor:
           total.processingBufferMinor + part.processingBufferMinor,
         directServiceCostMinor:
           total.directServiceCostMinor + part.directServiceCostMinor,
+        videoCostMinor: total.videoCostMinor + part.videoCostMinor,
+        aiCostMinor: total.aiCostMinor + part.aiCostMinor,
+        allowanceCostMinor:
+          total.allowanceCostMinor + part.allowanceCostMinor,
+        refundFeeMinor: total.refundFeeMinor + part.refundFeeMinor,
         nonRefundableFeeMinor:
           total.nonRefundableFeeMinor + part.nonRefundableFeeMinor,
         disputeFeeMinor: total.disputeFeeMinor + part.disputeFeeMinor,
@@ -1167,9 +1530,14 @@ function totalCost(rows: ReferralLedgerEvent[]): ReferralCostBreakdown {
     {
       provider: null,
       processingBasis: "unrated",
+      directCostBasis: "none",
       processingFeeMinor: 0,
       processingBufferMinor: 0,
       directServiceCostMinor: 0,
+      videoCostMinor: 0,
+      aiCostMinor: 0,
+      allowanceCostMinor: 0,
+      refundFeeMinor: 0,
       nonRefundableFeeMinor: 0,
       disputeFeeMinor: 0,
     },

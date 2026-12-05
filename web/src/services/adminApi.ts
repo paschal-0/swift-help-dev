@@ -2665,16 +2665,57 @@ export type ReferralProcessorRates = {
   disputeFeeMinor: number;
   /** What paying a partner out costs, in minor units. */
   payoutFeeMinor: number;
+  /** What this processor charges to issue a refund, in minor units. */
+  refundFeeMinor: number;
+  /**
+   * Whether this processor hands its own fee back on a refund.
+   *
+   * Both publish that they do not. It is a setting because it is a contract
+   * term rather than a law of nature.
+   */
+  refundReturnsProcessingFee: boolean;
   /** False while these are still the processor's published list price. */
   confirmedAgainstMerchantAgreement: boolean;
 };
 
+/** What video costs, per participant minute. */
+export type ReferralVideoRates = {
+  /** Minor units per participant minute. Zero means video is not costed. */
+  perParticipantMinuteMinor: number;
+  /** What a recording costs per minute, where one was made. */
+  recordingPerMinuteMinor: number;
+  /** False while this is still the provider's published list price. */
+  confirmedAgainstInvoice: boolean;
+};
+
+export type ReferralAiModelRate = {
+  /** The model id exactly as it is sent to the provider. */
+  model: string;
+  inputPerMillionMinor: number;
+  cachedInputPerMillionMinor: number;
+  outputPerMillionMinor: number;
+  audioPerMinuteMinor: number;
+};
+
+export type ReferralAiRates = {
+  models: ReferralAiModelRate[];
+  /** False while these are still the provider's published list price. */
+  confirmedAgainstInvoice: boolean;
+};
+
 /** Video infrastructure, AI usage, support: the costs beyond the processor. */
 export type ReferralDirectCosts = {
-  /** Per settled consultation, in minor units. */
+  /**
+   * Per settled consultation, in minor units.
+   *
+   * The allowance for what has not been metered. Not charged on a
+   * consultation whose video or AI was measured.
+   */
   perEventMinor: number;
   /** A further allowance, as a percentage of commission. */
   percentageOfCommission: number;
+  video: ReferralVideoRates;
+  ai: ReferralAiRates;
 };
 
 export type ReferralCostModel = {
@@ -2702,6 +2743,14 @@ export type ReferralMarket = {
    * A configured market accrues; only a confirmed one may pay.
    */
   costModelConfirmed: boolean;
+  /**
+   * Whether somebody has reviewed what video and AI cost in this market.
+   *
+   * Separate from the processor confirmation: a market can have its card
+   * rates checked and still have nobody look at the service costs. Reviewed
+   * does not mean non-zero - a business may decide these are nil.
+   */
+  serviceCostsReviewed: boolean;
   /** Why this market may not be switched on. Empty means it may. */
   activationBlockers: string[];
 };
@@ -2746,12 +2795,24 @@ export type ReferralRewardRow = {
 export type ReferralProcessingBasis = "actual" | "estimated" | "unrated";
 
 /** A single event's cost, itemised rather than totalled. */
+export type ReferralDirectCostBasis = "measured" | "allowance" | "none";
+
 export type ReferralCostBreakdown = {
   provider: ReferralProcessorName | null;
   processingBasis: ReferralProcessingBasis;
   processingFeeMinor: number;
   processingBufferMinor: number;
   directServiceCostMinor: number;
+  /** Measured from participant minutes, where they were recorded. */
+  videoCostMinor: number;
+  /** Measured from recorded token counts, where there were any. */
+  aiCostMinor: number;
+  /** The configured allowance, for whatever is not metered yet. */
+  allowanceCostMinor: number;
+  /** Whether the direct costs were measured, modelled, or neither. */
+  directCostBasis: ReferralDirectCostBasis;
+  /** A fee the processor charged to issue a refund. */
+  refundFeeMinor: number;
   nonRefundableFeeMinor: number;
   disputeFeeMinor: number;
 };
