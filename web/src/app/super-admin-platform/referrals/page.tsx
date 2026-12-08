@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
@@ -548,8 +549,20 @@ export default function SuperAdminReferralsRoute() {
 
   return (
     <section className="pb-10 pt-[56px]">
-      <div className="mb-6 flex items-center justify-between gap-5">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-5">
         <h1 className="text-[32px] font-semibold leading-tight text-[#334155]">Referrals</h1>
+        {/*
+          This screen reports the older signup-rate model. The programme that
+          funds rewards from margin is a separate screen, and until now
+          nothing linked to it - it could only be reached by typing the URL,
+          which is no way to find anything.
+        */}
+        <Link
+          href="/super-admin-platform/referrals/programme"
+          className="inline-flex h-[44px] items-center rounded-[14px] border border-[#DDE5EF] bg-white px-5 text-[15px] font-medium text-[#334155] transition hover:bg-[#F8FAFC]"
+        >
+          Partner Network programme
+        </Link>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-4">
