@@ -163,6 +163,20 @@ function FormField({
   );
 }
 
+/**
+ * A referral code reduced to what a person cannot get wrong.
+ *
+ * Codes are issued in capitals with no punctuation, and were then matched
+ * exactly, so someone who typed their referrer's code in lower case or with
+ * a stray space lost the attribution and was told nothing. The server now
+ * normalises both sides of that comparison; doing it here as well means the
+ * field shows the code that will actually be sent.
+ *
+ * Kept in step with `normaliseReferralCode` in the backend.
+ */
+const normalizeReferralCode = (value: string) =>
+  value.replace(/[^a-z0-9]/gi, "").toUpperCase();
+
 const inputClassName =
   "h-[47px] w-full rounded-[12px] border border-[#94A3B8] bg-transparent px-[18px] text-[18px] font-light leading-[22px] tracking-[-0.05em] text-[#334155] outline-none transition duration-300 placeholder:text-[#94A3B8] hover:border-[#64748b] focus:border-[#1e88e5] focus:shadow-[0_0_0_4px_rgba(191,219,254,0.75)]";
 
@@ -232,7 +246,10 @@ export function GetStartedaccountPage() {
       setHasInteracted(true);
       setFormValues((current) => ({
         ...current,
-        [field]: event.target.value,
+        [field]:
+          field === "referralCode"
+            ? normalizeReferralCode(event.target.value)
+            : event.target.value,
       }));
     };
 
@@ -240,7 +257,7 @@ export function GetStartedaccountPage() {
   const trimmedEmail = formValues.email.trim();
   const normalizedPhone = formValues.phone.replace(/\s+/g, "");
   const trimmedPassword = formValues.password.trim();
-  const trimmedReferralCode = formValues.referralCode.trim();
+  const trimmedReferralCode = normalizeReferralCode(formValues.referralCode);
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
   const isPhoneValid = normalizedPhone.replace(/[^\d+]/g, "").length >= 10;
   const isPasswordValid = trimmedPassword.length >= 8;
@@ -256,7 +273,7 @@ export function GetStartedaccountPage() {
             : null;
   const isFormValid = validationError === null;
   const roleParam = searchParams.get("role");
-  const refParam = searchParams.get("ref")?.trim() ?? "";
+  const refParam = normalizeReferralCode(searchParams.get("ref") ?? "");
   const role =
     roleParam === "professional" || roleParam === "organisation" || roleParam === "patient"
       ? roleParam
@@ -552,7 +569,9 @@ export function GetStartedaccountPage() {
                   <FormField label="Have a referral code? (optional)">
                     <input
                       type="text"
-                      placeholder="enter referral code"
+                      placeholder="ENTER REFERRAL CODE"
+                      autoCapitalize="characters"
+                      spellCheck={false}
                       className="h-[47px] w-full rounded-[12px] border border-[#94A3B8] bg-[#F8FAFC] px-[18px] text-[18px] font-light leading-[22px] tracking-[-0.05em] text-[#334155] outline-none transition duration-300 placeholder:text-[#94A3B8] hover:border-[#64748b] focus:border-[#1e88e5] focus:shadow-[0_0_0_4px_rgba(191,219,254,0.75)]"
                       value={formValues.referralCode}
                       onChange={handleChange("referralCode")}
