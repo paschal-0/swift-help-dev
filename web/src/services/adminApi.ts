@@ -2990,6 +2990,25 @@ export function reconcileReferralRewards() {
   );
 }
 
+/**
+ * Creates the reward records that were never written when someone signed up.
+ *
+ * Referrals made before the live database had a rewards table have no record
+ * at all, and the nightly recalculation only refreshes records that already
+ * exist - so they would read zero for ever. Each is attributed as at the
+ * referred person's own sign-up date, so the qualifying period covers what
+ * they have already done. Safe to run twice.
+ */
+export function backfillReferralRewards() {
+  return apiRequest<{
+    considered: number;
+    created: number;
+    skipped: number;
+    refused: number;
+    reasons: Record<string, number>;
+  }>("/admin/referrals/backfill", { method: "POST" });
+}
+
 /** An overpayment: a reward paid before a refund cut the margin behind it. */
 export type ReferralAdjustment = {
   id: string;

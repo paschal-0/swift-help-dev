@@ -7,6 +7,7 @@ import {
   getReferralProgramme,
   getReferralRewardBreakdown,
   listReferralRewards,
+  backfillReferralRewards,
   reconcileReferralRewards,
   saveReferralProgramme,
   type ReferralCostBreakdown,
@@ -205,6 +206,50 @@ export default function ReferralProgrammeRoute() {
     }
   };
 
+  /**
+   * Creates the reward records that were never written at sign-up.
+   *
+   * Separate from recalculating, and deliberately phrased as a recovery
+   * rather than a routine action: it exists because referrals made before
+   * the database had a rewards table have no record at all, and the
+   * recalculation only refreshes records that already exist.
+   */
+  const runBackfill = async () => {
+    setBusy(true);
+    try {
+      const result = await backfillReferralRewards();
+      if (result.created > 0) {
+        toast.success(
+          `Recovered ${result.created} referral${
+            result.created === 1 ? "" : "s"
+          } that had no record.` +
+            (result.skipped ? ` ${result.skipped} already had one.` : ""),
+        );
+      } else {
+        toast.success(
+          `Nothing to recover. All ${result.considered} referrals already ` +
+            `have a record.`,
+        );
+      }
+      if (result.refused > 0) {
+        // Not an error: a self-referral or an unrecognised code is refused
+        // on purpose, and saying so is more use than staying quiet.
+        toast.message(
+          `${result.refused} could not be attributed: ${Object.entries(
+            result.reasons,
+          )
+            .map(([reason, count]) => `${count} ${reason.replace(/_/g, " ")}`)
+            .join(", ")}.`,
+        );
+      }
+      await load();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openBreakdown = async (rewardId: string) => {
     try {
       setSelected(await getReferralRewardBreakdown(rewardId));
@@ -253,6 +298,15 @@ export default function ReferralProgrammeRoute() {
             >
               Referrers and payouts
             </Link>
+            <button
+              type="button"
+              onClick={runBackfill}
+              disabled={busy}
+              title="Creates reward records for referrals that never got one, attributed as at the referred person's own sign-up date"
+              className="inline-flex h-[44px] items-center rounded-[14px] border border-[#DDE5EF] px-5 text-[15px] font-medium text-[#334155] transition hover:bg-[#F8FAFC] disabled:opacity-60"
+            >
+              {busy ? "Working..." : "Recover missing referrals"}
+            </button>
             <button
               type="button"
               onClick={runReconcile}
