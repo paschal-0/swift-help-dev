@@ -133,6 +133,10 @@ const BASIS_LABELS: Record<string, string> = {
 /** Why an event was left out, in words rather than in the code's name for it. */
 const EXCLUSION_REASONS: Record<string, string> = {
   outside_window: "Settled outside the qualifying period",
+  // Nothing here converts between currencies, so an amount taken in another
+  // one cannot be added to this reward's total: the figures would read as
+  // this market's units without ever having been converted into them.
+  different_currency: "Taken in a different currency from this market",
 };
 
 function formatMinor(minor: number, currency: string | null) {
