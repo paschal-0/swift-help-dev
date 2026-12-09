@@ -26,6 +26,7 @@ import {
   type ReferralRewardRow,
 } from "@/services/adminApi";
 import { getApiErrorMessage } from "@/services/authApi";
+import { describeRefusals } from "@/services/referralRefusals";
 
 /**
  * The referral programme as it now works, for whoever has to sign it off.
@@ -236,15 +237,10 @@ export default function ReferralProgrammeRoute() {
         );
       }
       if (result.refused > 0) {
-        // Not an error: a self-referral or an unrecognised code is refused
-        // on purpose, and saying so is more use than staying quiet.
-        toast.message(
-          `${result.refused} could not be attributed: ${Object.entries(
-            result.reasons,
-          )
-            .map(([reason, count]) => `${count} ${reason.replace(/_/g, " ")}`)
-            .join(", ")}.`,
-        );
+        // Not an error: a self-referral or a code nobody holds is refused on
+        // purpose, and the refusal is the finding. Worded so that reading it
+        // once answers the question rather than prompting a retest.
+        toast.message(describeRefusals(result.refused, result.reasons));
       }
       await load();
     } catch (error) {
