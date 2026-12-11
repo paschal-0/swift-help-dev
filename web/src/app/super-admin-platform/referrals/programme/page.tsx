@@ -140,6 +140,20 @@ const EXCLUSION_REASONS: Record<string, string> = {
   different_currency: "Taken in a different currency from this market",
 };
 
+/**
+ * The currency one row's figures are in.
+ *
+ * The reward's own currency for anything counted, because the market and the
+ * money agree there by definition - a row taken in another currency is never
+ * counted. An excluded row is the case this exists for: its figures are in
+ * the currency it was actually taken in, and stamping the market's symbol on
+ * them states the opposite of the reason it was excluded. An auditor
+ * reconciling 0.36 against a statement needs to see which 0.36 it is.
+ */
+function rowCurrency(row: ReferralLedgerEvent, fallback: string | null) {
+  return row.currency ?? fallback;
+}
+
 function formatMinor(minor: number, currency: string | null) {
   const value = minor / 100;
   if (!currency) return value.toFixed(2);
@@ -1779,13 +1793,13 @@ function EventTable({
                     {formatDate(row.settledAt)}
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">
-                    {formatMinor(row.revenueMinor, currency)}
+                    {formatMinor(row.revenueMinor, rowCurrency(row, currency))}
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">
-                    {formatMinor(row.costMinor, currency)}
+                    {formatMinor(row.costMinor, rowCurrency(row, currency))}
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">
-                    {formatMinor(row.marginMinor, currency)}
+                    {formatMinor(row.marginMinor, rowCurrency(row, currency))}
                   </td>
                   <td className="py-2 pr-4 text-[13px] text-[#64748B]">
                     {row.breakdown

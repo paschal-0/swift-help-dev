@@ -2877,6 +2877,11 @@ export type ReferralLedgerEvent = {
   revenueMinor: number;
   costMinor: number;
   marginMinor: number;
+  /**
+   * The currency this payment was actually taken in, where the platform
+   * recorded one. Absent on older rows, and on sources that record none.
+   */
+  currency?: string | null;
   settledAt: string;
   breakdown?: ReferralCostBreakdown;
   marginSharedWithAnotherReferral?: boolean;
