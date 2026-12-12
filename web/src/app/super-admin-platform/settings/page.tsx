@@ -18,7 +18,7 @@ import {
 } from "@/services/adminApi";
 import { getApiErrorMessage } from "@/services/authApi";
 
-type SettingsTab = "general" | "platform" | "security" | "integration";
+type SettingsTab = "general" | "platform" | "consultations" | "security" | "integration";
 type SettingsValues = Record<string, string>;
 type PasswordForm = {
   currentPassword: string;
@@ -59,9 +59,61 @@ const toSocialDraft = (links: AdminSocialLinks): SocialLinkDraft => ({
 const tabs: Array<{ id: SettingsTab; label: string }> = [
   { id: "general", label: "General" },
   { id: "platform", label: "Platform config" },
+  { id: "consultations", label: "Consultations" },
   { id: "security", label: "Security" },
   { id: "integration", label: "Integration" },
 ];
+
+/**
+ * The room lifecycle keys, in the order the Consultations tab shows them.
+ *
+ * These are the same strings as ROOM_LIFECYCLE_CONFIG_KEYS on the backend.
+ * They are stored under the `consultations` category, not `settings`, which
+ * is why saving one has to pick its category rather than assume.
+ */
+const roomLifecycleKeys = {
+  enabled: "consultation.room.lifecycle_enabled",
+  graceMinutes: "consultation.room.grace_minutes",
+  warningMinutes: "consultation.room.warning_minutes",
+  extensionOptionsMinutes: "consultation.room.extension_options_minutes",
+  clinicalOverrideMinutes: "consultation.room.clinical_override_minutes",
+  clinicalOverrideLimit: "consultation.room.clinical_override_limit",
+  emptyCleanupMinutes: "consultation.room.empty_cleanup_minutes",
+} as const;
+
+const roomLifecycleLabels: Record<string, string> = {
+  [roomLifecycleKeys.graceMinutes]: "Grace period",
+  [roomLifecycleKeys.warningMinutes]: "Closing warnings",
+  [roomLifecycleKeys.extensionOptionsMinutes]: "Extension lengths offered",
+  [roomLifecycleKeys.clinicalOverrideMinutes]: "Clinical override length",
+  [roomLifecycleKeys.clinicalOverrideLimit]: "Clinical overrides per consultation",
+  [roomLifecycleKeys.emptyCleanupMinutes]: "Empty room closes after",
+};
+
+/** The fields the Consultations tab saves together, in the order shown. */
+const roomLifecycleFieldKeys = [
+  roomLifecycleKeys.graceMinutes,
+  roomLifecycleKeys.warningMinutes,
+  roomLifecycleKeys.emptyCleanupMinutes,
+  roomLifecycleKeys.extensionOptionsMinutes,
+  roomLifecycleKeys.clinicalOverrideMinutes,
+  roomLifecycleKeys.clinicalOverrideLimit,
+];
+
+/**
+ * What the backend falls back to when a value is missing or unreadable.
+ * Kept in step with DEFAULT_ROOM_LIFECYCLE_POLICY so the screen shows what
+ * production would actually do, not a guess.
+ */
+const roomLifecycleDefaults: SettingsValues = {
+  [roomLifecycleKeys.enabled]: "false",
+  [roomLifecycleKeys.graceMinutes]: "5",
+  [roomLifecycleKeys.warningMinutes]: "5,1",
+  [roomLifecycleKeys.extensionOptionsMinutes]: "5,10,15",
+  [roomLifecycleKeys.clinicalOverrideMinutes]: "15",
+  [roomLifecycleKeys.clinicalOverrideLimit]: "1",
+  [roomLifecycleKeys.emptyCleanupMinutes]: "10",
+};
 
 const defaultValues: SettingsValues = {
   "settings.platformName": "SwiftHelp",
@@ -84,6 +136,7 @@ const defaultValues: SettingsValues = {
   "settings.integration.sendgrid": "true",
   "settings.integration.daily": "true",
   "settings.integration.webhookUrl": "",
+  ...roomLifecycleDefaults,
 };
 
 const emptyProviderRoles: ProviderRolesConfig = {
@@ -123,12 +176,85 @@ const descriptions: Record<string, string> = {
   "settings.integration.sendgrid": "SendGrid email delivery availability",
   "settings.integration.daily": "Daily video room provider availability",
   "settings.integration.webhookUrl": "Primary webhook URL for platform event delivery",
+  [roomLifecycleKeys.enabled]:
+    "Apply the consultation room lifecycle: closing warnings, paid extensions, clinical overrides and empty-room cleanup. Off until the business approves it; while off, rooms behave exactly as before.",
+  [roomLifecycleKeys.graceMinutes]:
+    "Minutes a consultation room stays open past its booked end. Never charged to anybody.",
+  [roomLifecycleKeys.warningMinutes]:
+    "Minutes before a room closes at which to warn those in it, comma separated.",
+  [roomLifecycleKeys.extensionOptionsMinutes]:
+    "Extension lengths a professional may request, comma separated. The payer must approve and pay; the professional cannot charge them.",
+  [roomLifecycleKeys.clinicalOverrideMinutes]:
+    "Longest unpaid extension a clinician may take on safety grounds, with a written reason. Borne by the business, never billed to the patient.",
+  [roomLifecycleKeys.clinicalOverrideLimit]:
+    "How many clinical safety overrides one consultation may ever have.",
+  [roomLifecycleKeys.emptyCleanupMinutes]:
+    "Minutes a room with nobody in it stays open before it is closed. Closing a room never completes a consultation.",
 };
 
 const primaryButtonClass =
   "inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-[10px] border border-[#1565C0] bg-gradient-to-b from-[#1E88E5] to-[#0F5B93] px-8 text-[15px] font-semibold text-white shadow-[0_12px_24px_rgba(21,101,192,0.2)] transition hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-60";
 const secondaryButtonClass =
   "inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-[10px] border border-[#1565C0] bg-white px-8 text-[15px] font-semibold text-[#1565C0] transition hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-60";
+
+/**
+ * Which system-config category a key belongs to.
+ *
+ * The seeded room lifecycle rows sit under `consultations`. Saving one with
+ * the `settings` category would move the row, and this screen — which loads
+ * the two categories by name — would stop showing it on the next visit.
+ */
+function configCategory(key: string) {
+  return key.startsWith("consultation.") ? "consultations" : "settings";
+}
+
+/**
+ * Why a room lifecycle value would not be accepted, or null if it is fine.
+ *
+ * The backend deliberately falls back to its default rather than failing on a
+ * value it cannot read, so a typo there is silent: the admin would see their
+ * number on screen while production used something else. Catching it here is
+ * what makes the screen honest.
+ */
+function lifecycleIssue(key: string, raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return "Enter a value.";
+
+  if (
+    key === roomLifecycleKeys.warningMinutes ||
+    key === roomLifecycleKeys.extensionOptionsMinutes
+  ) {
+    const parts = value.split(",").map((part) => part.trim());
+    if (parts.some((part) => !part)) return "Use single commas between the numbers.";
+    const numbers = parts.map(Number);
+    if (numbers.some((number) => !Number.isInteger(number) || number <= 0)) {
+      return "Every entry must be a whole number of minutes above zero.";
+    }
+    if (new Set(numbers).size !== numbers.length) return "Remove the repeated minute.";
+    return null;
+  }
+
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 0) {
+    return "Enter a whole number of minutes, zero or more.";
+  }
+  return null;
+}
+
+/** The minute lists, smallest first, for the plain-English summary. */
+function minuteList(raw: string): number[] {
+  return raw
+    .split(",")
+    .map((part) => Number(part.trim()))
+    .filter((value) => Number.isInteger(value) && value > 0)
+    .sort((a, b) => a - b);
+}
+
+function joinMinutes(values: number[], conjunction = "or") {
+  if (values.length === 0) return "none";
+  if (values.length === 1) return String(values[0]);
+  return `${values.slice(0, -1).join(", ")} ${conjunction} ${values[values.length - 1]}`;
+}
 
 function isEnabled(value: string | undefined) {
   return String(value || "false").toLowerCase() === "true";
@@ -141,12 +267,16 @@ function providerCategoryLabel(category: ProviderRolesConfig["categories"][numbe
 }
 
 function Field({
+  error,
+  hint,
   label,
   onChange,
   placeholder,
   type = "text",
   value,
 }: {
+  error?: string | null;
+  hint?: string;
   label: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -161,8 +291,18 @@ function Field({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         type={type}
-        className="mt-2.5 h-[52px] w-full rounded-[12px] border border-[#A8B7CC] bg-transparent px-4 text-[15px] font-medium text-[#334155] transition-all outline-none placeholder:text-[#94A3B8] focus:border-[#1565C0] focus:bg-white focus:ring-1 focus:ring-[#1565C0]/20"
+        aria-invalid={error ? true : undefined}
+        className={`mt-2.5 h-[52px] w-full rounded-[12px] border bg-transparent px-4 text-[15px] font-medium text-[#334155] transition-all outline-none placeholder:text-[#94A3B8] focus:bg-white focus:ring-1 ${
+          error
+            ? "border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/20"
+            : "border-[#A8B7CC] focus:border-[#1565C0] focus:ring-[#1565C0]/20"
+        }`}
       />
+      {error ? (
+        <span className="mt-1.5 block text-[13px] font-medium text-[#B91C1C]">{error}</span>
+      ) : hint ? (
+        <span className="mt-1.5 block text-[13px] text-[#94A3B8]">{hint}</span>
+      ) : null}
     </label>
   );
 }
@@ -420,16 +560,18 @@ export default function SuperAdminSettingsRoute() {
     let cancelled = false;
     Promise.all([
       listAdminSystemConfigs({ category: "settings" }),
+      listAdminSystemConfigs({ category: "consultations" }),
       getAdminProviderRoles(),
       getAdminSocialLinks(),
     ])
-      .then(([rows, roleConfig, links]) => {
+      .then(([rows, consultationRows, roleConfig, links]) => {
         if (cancelled) return;
+        const allRows = [...rows, ...consultationRows];
         setSocialLinks(toSocialDraft(links));
-        setConfigs(rows);
+        setConfigs(allRows);
         setValues({
           ...defaultValues,
-          ...Object.fromEntries(rows.map((row) => [row.key, row.value])),
+          ...Object.fromEntries(allRows.map((row) => [row.key, row.value])),
         });
         setProviderRoles(roleConfig);
         setRoleDraft((current) => ({
@@ -484,7 +626,7 @@ export default function SuperAdminSettingsRoute() {
     const payload = {
       value,
       description: descriptions[key] || key,
-      category: "settings",
+      category: configCategory(key),
       isActive: true,
     };
     const saved = existing
@@ -509,6 +651,27 @@ export default function SuperAdminSettingsRoute() {
     } finally {
       setSaving(false);
     }
+  };
+
+  /**
+   * Saves the six room lifecycle numbers together, after checking them.
+   *
+   * The backend answers a value it cannot read by quietly using its own
+   * default, which is the safe way to be wrong but a silent one: without
+   * this check an admin would be told their setting saved while rooms ran
+   * on something else entirely.
+   */
+  const saveRoomLifecycle = async () => {
+    const badKey = roomLifecycleFieldKeys.find((key) =>
+      lifecycleIssue(key, values[key] ?? ""),
+    );
+    if (badKey) {
+      toast.error(
+        `${roomLifecycleLabels[badKey]}: ${lifecycleIssue(badKey, values[badKey] ?? "")}`,
+      );
+      return;
+    }
+    await saveKeys(roomLifecycleFieldKeys);
   };
 
   const toggleConfig = async (key: string, checked: boolean) => {
@@ -676,6 +839,18 @@ export default function SuperAdminSettingsRoute() {
 
     if (saved && editingRoleId === role.id) cancelEditingProviderRole();
   };
+
+  const lifecycleEnabled = isEnabled(values[roomLifecycleKeys.enabled]);
+  const lifecycleErrors: Record<string, string | null> = Object.fromEntries(
+    roomLifecycleFieldKeys.map((key) => [key, lifecycleIssue(key, values[key] ?? "")]),
+  );
+  const lifecycleWarnings = minuteList(
+    values[roomLifecycleKeys.warningMinutes] ?? "",
+  ).reverse();
+  const lifecycleOptions = minuteList(
+    values[roomLifecycleKeys.extensionOptionsMinutes] ?? "",
+  );
+  const lifecycleOverrides = Number(values[roomLifecycleKeys.clinicalOverrideLimit] ?? "0");
 
   return (
     <section className="min-w-0 pb-12">
@@ -1014,6 +1189,154 @@ export default function SuperAdminSettingsRoute() {
                     {savingProviderRoles ? "Saving..." : "Add role"}
                   </button>
                 </div>
+              </div>
+            </Panel>
+          </div>
+        ) : null}
+
+        {!loading && activeTab === "consultations" ? (
+          <div className="space-y-6">
+            <Panel>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="text-[18px] font-bold tracking-tight text-[#334155]">
+                    Consultation room lifecycle
+                  </h2>
+                  <p className="mt-1 max-w-[64ch] text-[14px] leading-6 text-[#64748B]">
+                    Closing warnings, paid extensions, clinical safety overrides and the
+                    clearing of rooms nobody is in. While this is off, consultation rooms
+                    behave exactly as they do today and nothing below has any effect.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-4">
+                  <StatusPill active={lifecycleEnabled} label={lifecycleEnabled ? "On" : "Off"} />
+                  <Toggle
+                    checked={lifecycleEnabled}
+                    disabled={savingKey === roomLifecycleKeys.enabled}
+                    onChange={(checked) => toggleConfig(roomLifecycleKeys.enabled, checked)}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-6 rounded-[12px] border border-[#DDE5EF] bg-white p-5">
+                <p className="text-[13px] font-bold tracking-wide text-[#64748B] uppercase">
+                  These hold whatever the numbers say
+                </p>
+                <ul className="mt-3 space-y-2 text-[14px] leading-6 text-[#475569]">
+                  <li>A patient is never charged automatically. The payer approves and pays for each extension before it is granted.</li>
+                  <li>A professional may ask for an extension but cannot charge the payer.</li>
+                  <li>A clinical safety override is free. The business carries it; it is never billed to the patient.</li>
+                  <li>The grace period is free, and closing a room never marks a consultation as completed.</li>
+                </ul>
+              </div>
+            </Panel>
+
+            <Panel>
+              <h2 className="text-[18px] font-bold tracking-tight text-[#334155]">When a room closes</h2>
+              <div className="mt-6 grid gap-x-6 gap-y-5 lg:grid-cols-3">
+                <Field
+                  label={roomLifecycleLabels[roomLifecycleKeys.graceMinutes]}
+                  type="number"
+                  hint="Free minutes past the booked end."
+                  error={lifecycleErrors[roomLifecycleKeys.graceMinutes]}
+                  value={values[roomLifecycleKeys.graceMinutes] ?? ""}
+                  onChange={(value) => updateValue(roomLifecycleKeys.graceMinutes, value)}
+                />
+                <Field
+                  label={roomLifecycleLabels[roomLifecycleKeys.warningMinutes]}
+                  placeholder="5,1"
+                  hint="Minutes before closing, comma separated."
+                  error={lifecycleErrors[roomLifecycleKeys.warningMinutes]}
+                  value={values[roomLifecycleKeys.warningMinutes] ?? ""}
+                  onChange={(value) => updateValue(roomLifecycleKeys.warningMinutes, value)}
+                />
+                <Field
+                  label={roomLifecycleLabels[roomLifecycleKeys.emptyCleanupMinutes]}
+                  type="number"
+                  hint="Nobody in the room for this long and it closes."
+                  error={lifecycleErrors[roomLifecycleKeys.emptyCleanupMinutes]}
+                  value={values[roomLifecycleKeys.emptyCleanupMinutes] ?? ""}
+                  onChange={(value) => updateValue(roomLifecycleKeys.emptyCleanupMinutes, value)}
+                />
+              </div>
+
+              <h2 className="mt-8 text-[18px] font-bold tracking-tight text-[#334155]">Extensions</h2>
+              <div className="mt-6 grid gap-x-6 gap-y-5 lg:grid-cols-3">
+                <Field
+                  label={roomLifecycleLabels[roomLifecycleKeys.extensionOptionsMinutes]}
+                  placeholder="5,10,15"
+                  hint="Paid lengths a professional may ask for, comma separated."
+                  error={lifecycleErrors[roomLifecycleKeys.extensionOptionsMinutes]}
+                  value={values[roomLifecycleKeys.extensionOptionsMinutes] ?? ""}
+                  onChange={(value) =>
+                    updateValue(roomLifecycleKeys.extensionOptionsMinutes, value)
+                  }
+                />
+                <Field
+                  label={roomLifecycleLabels[roomLifecycleKeys.clinicalOverrideMinutes]}
+                  type="number"
+                  hint="Free minutes on safety grounds, with a written reason."
+                  error={lifecycleErrors[roomLifecycleKeys.clinicalOverrideMinutes]}
+                  value={values[roomLifecycleKeys.clinicalOverrideMinutes] ?? ""}
+                  onChange={(value) =>
+                    updateValue(roomLifecycleKeys.clinicalOverrideMinutes, value)
+                  }
+                />
+                <Field
+                  label={roomLifecycleLabels[roomLifecycleKeys.clinicalOverrideLimit]}
+                  type="number"
+                  hint="Set to 0 to allow none."
+                  error={lifecycleErrors[roomLifecycleKeys.clinicalOverrideLimit]}
+                  value={values[roomLifecycleKeys.clinicalOverrideLimit] ?? ""}
+                  onChange={(value) =>
+                    updateValue(roomLifecycleKeys.clinicalOverrideLimit, value)
+                  }
+                />
+              </div>
+
+              <div className="mt-7 rounded-[12px] border border-[#DDE5EF] bg-white p-5">
+                <p className="text-[13px] font-bold tracking-wide text-[#64748B] uppercase">
+                  What this means in a consultation
+                </p>
+                <p className="mt-3 max-w-[78ch] text-[14px] leading-6 text-[#475569]">
+                  A room stays open {values[roomLifecycleKeys.graceMinutes] || "0"} free minutes
+                  past the booked end, warning everybody in it{" "}
+                  {lifecycleWarnings.length
+                    ? `${joinMinutes(lifecycleWarnings, "then")} minutes`
+                    : "at no point"}{" "}
+                  before it closes. The professional may ask the payer for{" "}
+                  {joinMinutes(lifecycleOptions)} more minutes, which the payer has to approve
+                  and pay for at the consultation&rsquo;s own per-minute rate. On safety grounds
+                  the clinician may take {values[roomLifecycleKeys.clinicalOverrideMinutes] || "0"}{" "}
+                  free minutes,{" "}
+                  {lifecycleOverrides === 0
+                    ? "though no overrides are allowed at present"
+                    : lifecycleOverrides === 1
+                      ? "once per consultation"
+                      : `up to ${lifecycleOverrides} times per consultation`}
+                  . A room with nobody in it closes after{" "}
+                  {values[roomLifecycleKeys.emptyCleanupMinutes] || "0"} minutes, which leaves the
+                  consultation itself unfinished for the professional to confirm.
+                </p>
+                {lifecycleEnabled ? null : (
+                  <p className="mt-3 text-[14px] leading-6 font-medium text-[#B45309]">
+                    None of this is happening yet. The lifecycle is switched off.
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-7 flex flex-wrap items-center justify-end gap-4">
+                <p className="mr-auto text-[13px] text-[#94A3B8]">
+                  A saved change reaches live rooms within about 30 seconds.
+                </p>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void saveRoomLifecycle()}
+                  className={primaryButtonClass}
+                >
+                  {saving ? "Saving..." : "Save"}
+                </button>
               </div>
             </Panel>
           </div>
