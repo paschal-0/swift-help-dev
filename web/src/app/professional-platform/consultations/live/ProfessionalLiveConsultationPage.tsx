@@ -9,6 +9,8 @@ import {
   getApiErrorMessage,
 } from "@/services/authApi";
 import { ConsultationVideoRoom } from "@/components/ConsultationVideoRoom";
+import { ConsultationTimePanel } from "@/components/consultation/ConsultationTimePanel";
+import { useConsultationExtensions } from "@/components/consultation/useConsultationExtensions";
 import {
   admitCommunicationParticipant,
   appendCommunicationTranscript,
@@ -124,6 +126,22 @@ export function ProfessionalLiveConsultationPage() {
     useState(false);
 
   const consultation = room?.consultation ?? null;
+  const extensions = useConsultationExtensions({
+    consultationId: consultation?.id ?? null,
+    role: "professional",
+    // The consultation now ends later, so the copy of it on this page is out
+    // of date in the one field the whole room is timed from.
+    onExtended: (endsAt) =>
+      setRoom((current) =>
+        current && endsAt
+          ? {
+              ...current,
+              consultation: { ...current.consultation, endsAt },
+            }
+          : current,
+      ),
+  });
+  const { attach: extensionsAttach, detach: extensionsDetach } = extensions;
   const patientName =
     room?.patient?.name ?? consultation?.patientName ?? "Patient";
   const consentParticipants = participants.filter(
@@ -343,6 +361,7 @@ export function ProfessionalLiveConsultationPage() {
           "communication.transcript.updated",
           handleTranscript,
         );
+        extensionsAttach(source);
       },
     );
 
@@ -376,9 +395,10 @@ export function ProfessionalLiveConsultationPage() {
         "communication.transcript.updated",
         handleTranscript,
       );
+      extensionsDetach(eventSource);
       eventSource?.close();
     };
-  }, [consultation, router]);
+  }, [consultation, router, extensionsAttach, extensionsDetach]);
 
   useEffect(() => {
     if (!videoAccess?.roomId) return;
@@ -786,6 +806,24 @@ export function ProfessionalLiveConsultationPage() {
 
   return (
     <section className="w-full max-w-none">
+      <div className="mb-3">
+        <ConsultationTimePanel
+          role="professional"
+          warning={extensions.warning}
+          pending={extensions.pending}
+          quote={extensions.quote}
+          busy={extensions.busy}
+          error={extensions.error}
+          notice={extensions.notice}
+          onAskForMore={(minutes) => void extensions.askForMore(minutes)}
+          onHoldOpen={(minutes, reason) =>
+            void extensions.holdOpenOnClinicalGrounds(minutes, reason)
+          }
+          onAgreeAndPay={() => undefined}
+          onDecline={() => undefined}
+          onDismissNotice={extensions.dismissNotice}
+        />
+      </div>
       <ConsultationVideoRoom
         // Shown as waiting for them, not as the consultation having ended.
         remoteReconnecting={Boolean(consultation?.patientReconnectingSince)}
