@@ -73,6 +73,7 @@ const tabs: Array<{ id: SettingsTab; label: string }> = [
  */
 const roomLifecycleKeys = {
   enabled: "consultation.room.lifecycle_enabled",
+  mode: "consultation.room.lifecycle_mode",
   graceMinutes: "consultation.room.grace_minutes",
   warningMinutes: "consultation.room.warning_minutes",
   finalWarningMinutes: "consultation.room.final_warning_minutes",
@@ -81,6 +82,15 @@ const roomLifecycleKeys = {
   clinicalOverrideLimit: "consultation.room.clinical_override_limit",
   emptyCleanupMinutes: "consultation.room.empty_cleanup_minutes",
 } as const;
+
+/** The three activation settings, in the order they escalate. */
+const roomLifecycleModes = ["off", "warnings_only", "on"] as const;
+
+const roomLifecycleModeLabels: Record<string, string> = {
+  off: "Off — nothing happens",
+  warnings_only: "Warnings only — tell people, act on nothing",
+  on: "Fully enabled — warnings, extensions, overrides, cleanup",
+};
 
 const roomLifecycleLabels: Record<string, string> = {
   [roomLifecycleKeys.graceMinutes]: "Grace period",
@@ -110,6 +120,7 @@ const roomLifecycleFieldKeys = [
  */
 const roomLifecycleDefaults: SettingsValues = {
   [roomLifecycleKeys.enabled]: "false",
+  [roomLifecycleKeys.mode]: "off",
   [roomLifecycleKeys.graceMinutes]: "5",
   [roomLifecycleKeys.warningMinutes]: "5,1",
   [roomLifecycleKeys.finalWarningMinutes]: "1",
@@ -660,7 +671,30 @@ export default function SuperAdminSettingsRoute() {
   };
 
   /**
-   * Saves the six room lifecycle numbers together, after checking them.
+   * Saves the activation setting on its own, the moment it changes.
+   *
+   * The old switch is written alongside it so that anything still reading
+   * the boolean - an older running instance during a deploy, say - cannot
+   * see "on" while the real setting says warnings only.
+   */
+  const saveLifecycleMode = async (mode: string) => {
+    const previous = values[roomLifecycleKeys.mode];
+    updateValue(roomLifecycleKeys.mode, mode);
+    setSavingKey(roomLifecycleKeys.mode);
+    try {
+      await saveConfig(roomLifecycleKeys.mode, mode);
+      await saveConfig(roomLifecycleKeys.enabled, String(mode === "on"));
+      toast.success("Activation updated.");
+    } catch (error) {
+      updateValue(roomLifecycleKeys.mode, previous);
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  /**
+   * Saves the seven room lifecycle numbers together, after checking them.
    *
    * The backend answers a value it cannot read by quietly using its own
    * default, which is the safe way to be wrong but a silent one: without
@@ -846,7 +880,14 @@ export default function SuperAdminSettingsRoute() {
     if (saved && editingRoleId === role.id) cancelEditingProviderRole();
   };
 
-  const lifecycleEnabled = isEnabled(values[roomLifecycleKeys.enabled]);
+  const lifecycleMode = roomLifecycleModes.includes(
+    (values[roomLifecycleKeys.mode] ?? "") as (typeof roomLifecycleModes)[number],
+  )
+    ? values[roomLifecycleKeys.mode]
+    : isEnabled(values[roomLifecycleKeys.enabled])
+      ? "on"
+      : "off";
+  const lifecycleEnabled = lifecycleMode !== "off";
   const lifecycleErrors: Record<string, string | null> = Object.fromEntries(
     roomLifecycleFieldKeys.map((key) => [key, lifecycleIssue(key, values[key] ?? "")]),
   );
@@ -1215,13 +1256,26 @@ export default function SuperAdminSettingsRoute() {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-4">
-                  <StatusPill active={lifecycleEnabled} label={lifecycleEnabled ? "On" : "Off"} />
-                  <Toggle
-                    checked={lifecycleEnabled}
-                    disabled={savingKey === roomLifecycleKeys.enabled}
-                    onChange={(checked) => toggleConfig(roomLifecycleKeys.enabled, checked)}
+                  <StatusPill
+                    active={lifecycleEnabled}
+                    label={lifecycleMode === "on" ? "On" : lifecycleMode === "warnings_only" ? "Warnings only" : "Off"}
                   />
                 </div>
+              </div>
+
+              <div className="mt-6 max-w-[34rem]">
+                <SelectField
+                  label="Activation"
+                  options={[...roomLifecycleModes]}
+                  optionLabels={roomLifecycleModeLabels}
+                  value={lifecycleMode}
+                  onChange={(value) => void saveLifecycleMode(value)}
+                />
+                <p className="mt-2 text-[13px] leading-5 text-[#94A3B8]">
+                  Warnings only is the rehearsal setting: people are told their time is
+                  running out and nothing acts on it. No room is closed, no extension can
+                  be bought and no override can be taken.
+                </p>
               </div>
 
               <div className="mt-6 rounded-[12px] border border-[#DDE5EF] bg-white p-5">
@@ -1338,9 +1392,11 @@ export default function SuperAdminSettingsRoute() {
                   {values[roomLifecycleKeys.emptyCleanupMinutes] || "0"} minutes, which leaves the
                   consultation itself unfinished for the professional to confirm.
                 </p>
-                {lifecycleEnabled ? null : (
+                {lifecycleMode === "on" ? null : (
                   <p className="mt-3 text-[14px] leading-6 font-medium text-[#B45309]">
-                    None of this is happening yet. The lifecycle is switched off.
+                    {lifecycleMode === "warnings_only"
+                      ? "Only the warnings are happening. Nobody can buy more time and no room is closed."
+                      : "None of this is happening yet. The lifecycle is switched off."}
                   </p>
                 )}
               </div>
