@@ -75,6 +75,7 @@ const roomLifecycleKeys = {
   enabled: "consultation.room.lifecycle_enabled",
   graceMinutes: "consultation.room.grace_minutes",
   warningMinutes: "consultation.room.warning_minutes",
+  finalWarningMinutes: "consultation.room.final_warning_minutes",
   extensionOptionsMinutes: "consultation.room.extension_options_minutes",
   clinicalOverrideMinutes: "consultation.room.clinical_override_minutes",
   clinicalOverrideLimit: "consultation.room.clinical_override_limit",
@@ -83,7 +84,8 @@ const roomLifecycleKeys = {
 
 const roomLifecycleLabels: Record<string, string> = {
   [roomLifecycleKeys.graceMinutes]: "Grace period",
-  [roomLifecycleKeys.warningMinutes]: "Closing warnings",
+  [roomLifecycleKeys.warningMinutes]: "Warnings before paid time ends",
+  [roomLifecycleKeys.finalWarningMinutes]: "Last call before the room closes",
   [roomLifecycleKeys.extensionOptionsMinutes]: "Extension lengths offered",
   [roomLifecycleKeys.clinicalOverrideMinutes]: "Clinical override length",
   [roomLifecycleKeys.clinicalOverrideLimit]: "Clinical overrides per consultation",
@@ -94,6 +96,7 @@ const roomLifecycleLabels: Record<string, string> = {
 const roomLifecycleFieldKeys = [
   roomLifecycleKeys.graceMinutes,
   roomLifecycleKeys.warningMinutes,
+  roomLifecycleKeys.finalWarningMinutes,
   roomLifecycleKeys.emptyCleanupMinutes,
   roomLifecycleKeys.extensionOptionsMinutes,
   roomLifecycleKeys.clinicalOverrideMinutes,
@@ -109,6 +112,7 @@ const roomLifecycleDefaults: SettingsValues = {
   [roomLifecycleKeys.enabled]: "false",
   [roomLifecycleKeys.graceMinutes]: "5",
   [roomLifecycleKeys.warningMinutes]: "5,1",
+  [roomLifecycleKeys.finalWarningMinutes]: "1",
   [roomLifecycleKeys.extensionOptionsMinutes]: "5,10,15",
   [roomLifecycleKeys.clinicalOverrideMinutes]: "15",
   [roomLifecycleKeys.clinicalOverrideLimit]: "1",
@@ -181,7 +185,9 @@ const descriptions: Record<string, string> = {
   [roomLifecycleKeys.graceMinutes]:
     "Minutes a consultation room stays open past its booked end. Never charged to anybody.",
   [roomLifecycleKeys.warningMinutes]:
-    "Minutes before a room closes at which to warn those in it, comma separated.",
+    "Minutes before the purchased time runs out at which to warn those in the room, comma separated.",
+  [roomLifecycleKeys.finalWarningMinutes]:
+    "Minutes before the room closes for good at which to give a last call. Zero switches it off.",
   [roomLifecycleKeys.extensionOptionsMinutes]:
     "Extension lengths a professional may request, comma separated. The payer must approve and pay; the professional cannot charge them.",
   [roomLifecycleKeys.clinicalOverrideMinutes]:
@@ -1245,10 +1251,20 @@ export default function SuperAdminSettingsRoute() {
                 <Field
                   label={roomLifecycleLabels[roomLifecycleKeys.warningMinutes]}
                   placeholder="5,1"
-                  hint="Minutes before closing, comma separated."
+                  hint="Minutes before the paid time ends, comma separated."
                   error={lifecycleErrors[roomLifecycleKeys.warningMinutes]}
                   value={values[roomLifecycleKeys.warningMinutes] ?? ""}
                   onChange={(value) => updateValue(roomLifecycleKeys.warningMinutes, value)}
+                />
+                <Field
+                  label={roomLifecycleLabels[roomLifecycleKeys.finalWarningMinutes]}
+                  type="number"
+                  hint="Last call before the room shuts. 0 for none."
+                  error={lifecycleErrors[roomLifecycleKeys.finalWarningMinutes]}
+                  value={values[roomLifecycleKeys.finalWarningMinutes] ?? ""}
+                  onChange={(value) =>
+                    updateValue(roomLifecycleKeys.finalWarningMinutes, value)
+                  }
                 />
                 <Field
                   label={roomLifecycleLabels[roomLifecycleKeys.emptyCleanupMinutes]}
@@ -1299,12 +1315,16 @@ export default function SuperAdminSettingsRoute() {
                   What this means in a consultation
                 </p>
                 <p className="mt-3 max-w-[78ch] text-[14px] leading-6 text-[#475569]">
-                  A room stays open {values[roomLifecycleKeys.graceMinutes] || "0"} free minutes
-                  past the booked end, warning everybody in it{" "}
+                  Everybody in the room is warned{" "}
                   {lifecycleWarnings.length
                     ? `${joinMinutes(lifecycleWarnings, "then")} minutes`
                     : "at no point"}{" "}
-                  before it closes. The professional may ask the payer for{" "}
+                  before the time they paid for runs out. The room then stays open{" "}
+                  {values[roomLifecycleKeys.graceMinutes] || "0"} further minutes, free,
+                  with a last call{" "}
+                  {Number(values[roomLifecycleKeys.finalWarningMinutes] || "0") > 0
+                    ? `${values[roomLifecycleKeys.finalWarningMinutes]} minute(s) before it shuts`
+                    : "switched off"}. The professional may ask the payer for{" "}
                   {joinMinutes(lifecycleOptions)} more minutes, which the payer has to approve
                   and pay for at the consultation&rsquo;s own per-minute rate. On safety grounds
                   the clinician may take {values[roomLifecycleKeys.clinicalOverrideMinutes] || "0"}{" "}
