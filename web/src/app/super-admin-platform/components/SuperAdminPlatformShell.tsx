@@ -83,6 +83,7 @@ const mainNav: NavItem[] = [
   { label: "Organizations", href: "/super-admin-platform/organizations", icon: "organizations" },
   { label: "Approvals", href: "/super-admin-platform/approvals", icon: "verify" },
   { label: "Bookings & Consultations", href: "/super-admin-platform/bookings", icon: "bookings" },
+  { label: "Consultation exceptions", href: "/super-admin-platform/consultation-exceptions", icon: "bookings" },
   { label: "AI symptom checker", href: "/super-admin-platform/ai-triage", icon: "ai" },
   { label: "Shift management", href: "/super-admin-platform/shifts", icon: "shifts" },
   { label: "Referrals", href: "/super-admin-platform/referrals", icon: "referrals" },

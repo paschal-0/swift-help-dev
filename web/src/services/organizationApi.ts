@@ -979,3 +979,61 @@ export function getOrganizationSubscriptionInvoices() {
     unavailable?: boolean;
   }>("/organization/subscription/invoices", { method: "GET" });
 }
+
+/**
+ * Somebody the organisation has authorised to agree to consultation
+ * extensions on its behalf.
+ *
+ * Deliberately not an organisation staff role. Being on this list lets a
+ * person agree to more time on a consultation the organisation is paying
+ * for, and nothing else.
+ */
+export type OrganizationExtensionApprover = {
+  id: string;
+  approverUserId: string;
+  name: string | null;
+  email: string | null;
+  nominatedAt: string;
+};
+
+export function getOrganizationExtensionApprovers() {
+  return apiRequest<OrganizationExtensionApprover[]>(
+    "/organization/extension-approvers",
+    { method: "GET" },
+  );
+}
+
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Takes whichever handle the organisation has to hand.
+ *
+ * An account id or a sign-in email both identify one person. Which was
+ * typed is a question this can answer, so the screen does not have to ask.
+ */
+export function nominateOrganizationExtensionApprover(handle: string) {
+  const value = handle.trim();
+  return apiRequest<OrganizationExtensionApprover[]>(
+    "/organization/extension-approvers",
+    {
+      method: "POST",
+      body: JSON.stringify(
+        UUID.test(value) ? { approverUserId: value } : { approverEmail: value },
+      ),
+    },
+  );
+}
+
+/**
+ * Takes the authority away.
+ *
+ * The record of who held it, and until when, is kept on the server: that is
+ * exactly what an audit asks about afterwards.
+ */
+export function withdrawOrganizationExtensionApprover(approverId: string) {
+  return apiRequest<OrganizationExtensionApprover[]>(
+    `/organization/extension-approvers/${approverId}`,
+    { method: "DELETE" },
+  );
+}

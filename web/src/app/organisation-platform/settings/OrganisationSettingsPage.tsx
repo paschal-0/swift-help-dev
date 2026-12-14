@@ -16,8 +16,9 @@ import {
 } from "@/services/organizationApi";
 import { exportTablePdf } from "@/utils/pdfExport";
 import OrganisationSubscriptionPanel from "./OrganisationSubscriptionPanel";
+import OrganisationExtensionApproversPanel from "./OrganisationExtensionApproversPanel";
 
-const settingTabs = ["General", "Notifications", "Security", "Billing and plan", "Subscription"] as const;
+const settingTabs = ["General", "Notifications", "Security", "Billing and plan", "Subscription", "Consultation approvals"] as const;
 const operatingDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const premiumEase = [0.32, 0.72, 0, 1] as const;
 const microInteractionClass =
@@ -1398,6 +1399,9 @@ export function OrganisationSettingsPage() {
             {activeTab === "Security" ? renderSecurityTab() : null}
             {activeTab === "Billing and plan" ? renderBillingTab() : null}
             {activeTab === "Subscription" ? <OrganisationSubscriptionPanel /> : null}
+            {activeTab === "Consultation approvals" ? (
+              <OrganisationExtensionApproversPanel />
+            ) : null}
           </motion.div>
         </AnimatePresence>
       </motion.div>

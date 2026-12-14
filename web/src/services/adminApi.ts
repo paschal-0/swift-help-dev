@@ -3083,3 +3083,55 @@ export function getReferralAiUsageReport() {
     method: "GET",
   });
 }
+
+/**
+ * A consultation room that needs somebody to look at it.
+ *
+ * Two things reach the queue: a room still in use after it should have
+ * closed, and a clinician who ran out of clinical overrides. Neither has
+ * moved any money. Answering one records what was found; if a refund or a
+ * release is owed, that goes through the escrow tools.
+ */
+export type ConsultationRoomExceptionKind =
+  | "overdue_occupied"
+  | "override_ceiling";
+
+export type ConsultationRoomException = {
+  id: string;
+  consultationId: string;
+  kind: ConsultationRoomExceptionKind;
+  status: "open" | "resolved";
+  detectedAt: string;
+  roomClosesAt: string | null;
+  overdueMinutes: number;
+  whoIsStillThere: "both" | "patient" | "professional" | "nobody" | null;
+  professionalUserId: string | null;
+  patientUserId: string | null;
+  summary: string | null;
+  detail: Record<string, unknown> | null;
+  resolutionNote: string | null;
+  resolvedByUserId: string | null;
+  resolvedAt: string | null;
+};
+
+export function listAdminRoomExceptions() {
+  return apiRequest<ConsultationRoomException[]>(
+    "/admin/consultations/room-exceptions",
+    { method: "GET" },
+  );
+}
+
+export function listAdminRoomExceptionsForConsultation(consultationId: string) {
+  return apiRequest<ConsultationRoomException[]>(
+    `/admin/consultations/${consultationId}/room-exceptions`,
+    { method: "GET" },
+  );
+}
+
+/** The explanation is the record, so the server refuses an empty one. */
+export function resolveAdminRoomException(exceptionId: string, note: string) {
+  return apiRequest<ConsultationRoomException>(
+    `/admin/consultations/room-exceptions/${exceptionId}/resolve`,
+    { method: "PATCH", body: JSON.stringify({ note }) },
+  );
+}
