@@ -3135,3 +3135,23 @@ export function resolveAdminRoomException(exceptionId: string, note: string) {
     { method: "PATCH", body: JSON.stringify({ note }) },
   );
 }
+
+/** The most an administrator can add to a live consultation at once. */
+export const MAX_ADMINISTRATIVE_MINUTES = 30;
+
+/**
+ * Holds a live consultation open when the clinician has run out of overrides.
+ *
+ * Charges nobody, leaves the clinician's own allowance untouched, and will
+ * not run without a written reason.
+ */
+export function grantAdministrativeTime(
+  consultationId: string,
+  minutes: number,
+  reason: string,
+) {
+  return apiRequest<{ id: string; requestedMinutes: number; newEndsAt: string }>(
+    `/admin/consultations/${consultationId}/grant-time`,
+    { method: "POST", body: JSON.stringify({ minutes, reason }) },
+  );
+}

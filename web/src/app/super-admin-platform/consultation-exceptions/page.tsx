@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  MAX_ADMINISTRATIVE_MINUTES,
+  grantAdministrativeTime,
   listAdminRoomExceptions,
   resolveAdminRoomException,
   type ConsultationRoomException,
@@ -54,6 +56,8 @@ export default function ConsultationExceptionsPage() {
   const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  /** Minutes an administrator is about to add, per exception. */
+  const [extraMinutes, setExtraMinutes] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -98,6 +102,45 @@ export default function ConsultationExceptionsPage() {
         error instanceof Error && error.message
           ? error.message
           : "Unable to record that",
+      );
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /**
+   * Holds the room open so the consultation can be finished or handed over.
+   *
+   * The clinician has already been refused, and the video provider will
+   * remove everybody at the room's expiry whatever this screen says. This is
+   * the only thing that stops that happening.
+   */
+  const addTime = async (exception: ConsultationRoomException) => {
+    const minutes = Number(extraMinutes[exception.id] ?? "10");
+    const reason = (notes[exception.id] ?? "").trim();
+    if (reason.length < MIN_NOTE_LENGTH) {
+      toast.error(
+        "Say why the room is being held open before adding the time. The reason is the only record of it.",
+      );
+      return;
+    }
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_ADMINISTRATIVE_MINUTES) {
+      toast.error(
+        `Add between 1 and ${MAX_ADMINISTRATIVE_MINUTES} minutes. You can add more again if it is still needed.`,
+      );
+      return;
+    }
+    setBusy(`grant-${exception.id}`);
+    try {
+      await grantAdministrativeTime(exception.consultationId, minutes, reason);
+      toast.success(
+        `The room is open for ${minutes} more minutes. Nobody has been charged.`,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to hold the room open",
       );
     } finally {
       setBusy(null);
@@ -177,6 +220,53 @@ export default function ConsultationExceptionsPage() {
                     </div>
                   ) : null}
                 </dl>
+
+                {exception.kind === "override_ceiling" &&
+                exception.status === "open" ? (
+                  <div className="mt-4 rounded-[10px] border border-[#FDE68A] bg-[#FFFBEB] p-4">
+                    <p className="text-[13px] font-semibold text-[#92400E]">
+                      A clinician still needs this room
+                    </p>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[#92400E]">
+                      They have used every clinical override allowed. Unless
+                      you add time, the video provider will remove everybody
+                      when the room expires, whether or not the concern has
+                      been resolved.
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={MAX_ADMINISTRATIVE_MINUTES}
+                        value={extraMinutes[exception.id] ?? "10"}
+                        onChange={(event) =>
+                          setExtraMinutes((current) => ({
+                            ...current,
+                            [exception.id]: event.target.value,
+                          }))
+                        }
+                        className="w-20 rounded-[8px] border border-[#DDE6F0] bg-white px-2 py-1.5 text-[14px] text-[#334155] outline-none focus:border-[#1565C0]"
+                      />
+                      <span className="text-[13px] text-[#92400E]">
+                        more minutes, charged to nobody
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void addTime(exception)}
+                        disabled={busy === `grant-${exception.id}`}
+                        className="cursor-pointer rounded-[8px] bg-[#92400E] px-4 py-1.5 text-[13px] font-semibold text-white disabled:opacity-60"
+                      >
+                        {busy === `grant-${exception.id}`
+                          ? "Holding open…"
+                          : "Hold the room open"}
+                      </button>
+                    </div>
+                    <p className="mt-2 text-[12px] text-[#A16207]">
+                      Write what you found below first; it is used as the
+                      reason. This does not close the exception.
+                    </p>
+                  </div>
+                ) : null}
 
                 <div className="mt-4 border-t border-[#EEF2F7] pt-4">
                   <label className="block">
