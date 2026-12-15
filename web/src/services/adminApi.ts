@@ -3155,3 +3155,87 @@ export function grantAdministrativeTime(
     { method: "POST", body: JSON.stringify({ minutes, reason }) },
   );
 }
+
+/* ==================== EARNING HOLDS ==================== */
+
+export type HeldProfessionalEarning = {
+  earningId: string;
+  consultationId: string | null;
+  professionalUserId: string;
+  description: string;
+  amountMinor: number;
+  currency: string;
+  heldAt: string | null;
+  heldReason: string | null;
+  heldByUserId: string | null;
+  wasStatus: string | null;
+};
+
+export type HeldEarningsSummary = {
+  /** Per currency, never summed across them. */
+  totals: Array<{ currency: string; count: number; totalMinor: number }>;
+  earnings: HeldProfessionalEarning[];
+};
+
+export type PlacedEarningHold = {
+  earningId: string;
+  consultationId: string | null;
+  professionalUserId: string;
+  amountMinor: number;
+  currency: string;
+  wasStatus: string | null;
+  /** False when no wallet credit had ever been posted for this earning. */
+  creditFound: boolean;
+  movedToReservedMinor: number;
+  /** What the hold could not reach, because it had already gone. */
+  shortfallMinor: number;
+};
+
+export type EarningHoldResult = {
+  message: string;
+  held: PlacedEarningHold[];
+  skipped: Array<{ earningId: string; why: string }>;
+  notFound: string[];
+  shortfalls: PlacedEarningHold[];
+};
+
+export type EarningHoldReleaseResult = {
+  message: string;
+  released: Array<{
+    earningId: string;
+    restoredTo: string;
+    returnedToAvailableMinor: number;
+    currency: string;
+  }>;
+  skipped: Array<{ earningId: string; why: string }>;
+};
+
+export function listHeldProfessionalEarnings() {
+  return apiRequest<HeldEarningsSummary>("/admin/earnings/held", {
+    method: "GET",
+  });
+}
+
+/**
+ * Freezes earnings so they cannot be withdrawn or swept into a payout.
+ *
+ * Reversible by design, and the server refuses a hold with no reason: the
+ * reason is what whoever reviews it later has to work from.
+ */
+export function holdProfessionalEarnings(earningIds: string[], reason: string) {
+  return apiRequest<EarningHoldResult>("/admin/earnings/hold", {
+    method: "POST",
+    body: JSON.stringify({ earningIds, reason }),
+  });
+}
+
+/** Lifts a hold and puts the earning and its credit back as they were. */
+export function releaseProfessionalEarningHold(
+  earningIds: string[],
+  note?: string,
+) {
+  return apiRequest<EarningHoldReleaseResult>("/admin/earnings/hold/release", {
+    method: "POST",
+    body: JSON.stringify({ earningIds, note }),
+  });
+}
