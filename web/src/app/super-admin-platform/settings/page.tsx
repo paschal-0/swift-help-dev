@@ -88,7 +88,7 @@ const roomLifecycleModes = ["off", "warnings_only", "on"] as const;
 
 const roomLifecycleModeLabels: Record<string, string> = {
   off: "Off — nothing happens",
-  warnings_only: "Warnings only — tell people, act on nothing",
+  warnings_only: "Warnings only — tell people, record overruns, change nothing",
   on: "Fully enabled — warnings, extensions, overrides, cleanup",
 };
 
@@ -1395,7 +1395,7 @@ export default function SuperAdminSettingsRoute() {
                 {lifecycleMode === "on" ? null : (
                   <p className="mt-3 text-[14px] leading-6 font-medium text-[#B45309]">
                     {lifecycleMode === "warnings_only"
-                      ? "Only the warnings are happening. Nobody can buy more time and no room is closed."
+                      ? "Only the warnings are happening. Nobody can buy more time and no room is closed. A room that runs past its closing time is still recorded for review, so the week shows you how often it happens."
                       : "None of this is happening yet. The lifecycle is switched off."}
                   </p>
                 )}
