@@ -19,7 +19,11 @@ export type ConsultationExtensionStatus =
   | "expired"
   | "cancelled";
 
-export type ConsultationExtensionKind = "paid" | "clinical_override";
+export type ConsultationExtensionKind =
+  | "paid"
+  | "clinical_override"
+  /** Time a Super Admin added after the clinician ran out. Never charged. */
+  | "administrative";
 
 export type ConsultationExtension = {
   id: string;

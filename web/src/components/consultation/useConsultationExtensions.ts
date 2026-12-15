@@ -97,10 +97,15 @@ export function useConsultationExtensions(options: {
       // The end has moved, so the warnings already given were about a time
       // that no longer applies.
       setWarning(null);
+      // Only paid time may be described as added. The other two are time
+      // the business is carrying, and somebody who has just watched their
+      // consultation run over will read "added" as "billed".
       setNotice(
         data.kind === "clinical_override"
           ? `This consultation has been held open for ${data.minutes} more minutes on clinical grounds. Nobody has been charged.`
-          : `${data.minutes} more minutes have been added to this consultation.`,
+          : data.kind === "administrative"
+            ? `Swift HELP has held this consultation open for ${data.minutes} more minutes. Nobody has been charged.`
+            : `${data.minutes} more minutes have been added to this consultation.`,
       );
       onExtendedRef.current?.(data.endsAt);
     },
