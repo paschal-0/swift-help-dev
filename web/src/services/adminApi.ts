@@ -3239,3 +3239,42 @@ export function releaseProfessionalEarningHold(
     body: JSON.stringify({ earningIds, note }),
   });
 }
+
+/* ==================== OUTSTANDING SETTLEMENTS ==================== */
+
+export type OutstandingSettlement = {
+  escrowId: string;
+  consultationId: string;
+  professionalUserId: string;
+  professionalName: string | null;
+  professionalEmail: string | null;
+  amountMinor: number;
+  currency: string;
+  escrowStatus: string;
+  releasedAt: string | null;
+  daysOutstanding: number | null;
+  hasConnectedAccount: boolean;
+  accountStatus: string | null;
+  payoutsEnabled: boolean;
+  detailsSubmitted: boolean;
+  /** Why Stripe will not take the transfer, in words. */
+  blockedOn: string;
+};
+
+export type OutstandingSettlementsSummary = {
+  /** Per currency, never summed across them. */
+  totals: Array<{ currency: string; count: number; totalMinor: number }>;
+  settlements: OutstandingSettlement[];
+};
+
+/**
+ * Consultations settled in our own ledger whose money never reached Stripe.
+ *
+ * Read-only. Nothing on this path moves money or touches Stripe.
+ */
+export function listOutstandingSettlements() {
+  return apiRequest<OutstandingSettlementsSummary>(
+    "/admin/settlements/outstanding",
+    { method: "GET" },
+  );
+}

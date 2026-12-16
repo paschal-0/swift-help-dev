@@ -89,6 +89,7 @@ const mainNav: NavItem[] = [
   { label: "Referrals", href: "/super-admin-platform/referrals", icon: "referrals" },
   { label: "Payments", href: "/super-admin-platform/payments", icon: "payments" },
   { label: "Earning holds", href: "/super-admin-platform/earning-holds", icon: "payments" },
+  { label: "Outstanding settlements", href: "/super-admin-platform/settlements", icon: "payments" },
   { label: "Subscriptions", href: "/super-admin-platform/subscriptions", icon: "payments" },
   { label: "Support queue", href: "/super-admin-platform/support", icon: "reviews" },
   { label: "Reports & Analytics", href: "/super-admin-platform/reports", icon: "reports" },
