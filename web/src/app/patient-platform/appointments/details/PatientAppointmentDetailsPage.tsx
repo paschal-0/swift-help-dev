@@ -582,13 +582,18 @@ export function PatientAppointmentDetailsPage() {
     const durationLabel =
       draft.durationLabel ??
       formatDurationFromTimes(draft.startTime, draft.endTime);
+    // Instant first, to match the appointment card and the date line above.
+    // These read the booking's wall-clock strings first, which carry no
+    // timezone, so the same appointment showed one hour apart on the two
+    // screens - the offset between UTC and West Africa, and the one that
+    // British Summer Time will reintroduce for UK bookings every summer.
     const localStartTime =
-      formatAppointmentTime(draft.startTime) ??
       formatLocalTime(draft.startsAt) ??
+      formatAppointmentTime(draft.startTime) ??
       "-";
     const localEndTime =
-      formatAppointmentTime(draft.endTime) ??
       formatLocalTime(draft.endsAt) ??
+      formatAppointmentTime(draft.endTime) ??
       "-";
 
     const items = [

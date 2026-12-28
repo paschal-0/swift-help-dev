@@ -33,6 +33,15 @@ export type PatientAppointment = {
   endsAt?: string | null;
   mode: string;
   status: "upcoming" | "completed" | "cancelled" | string;
+  /**
+   * The consultation's own state, which is a different fact from the
+   * booking's `status` above and frequently disagrees with it. Null where
+   * the booking has produced no consultation yet.
+   */
+  consultationId?: string | null;
+  consultationStatus?: string | null;
+  completionConfirmationStatus?: string | null;
+  confirmationDueAt?: string | null;
   paymentStatus?: string | null;
   meetingUrl: string | null;
   emailReminderEnabled?: boolean;

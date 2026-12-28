@@ -62,10 +62,16 @@ export function appointmentToDraft(
     professionalName: professional?.fullName ?? "Assigned professional",
     careType: appointment.reason,
     reason: appointment.reason,
+    // The consultation's instant first, the booking's wall-clock strings
+    // only when there is no consultation behind this booking yet. The
+    // strings carry no timezone, so where the two disagree they disagree by
+    // the viewer's UTC offset - which is how the details screen came to
+    // show an hour different from the appointment card. This now matches
+    // consultationRoomToDraft below, which always read the instant.
     scheduledDate:
-      appointment.scheduledDate || dateKeyFromIso(appointment.startsAt),
-    startTime: appointment.startTime || timeFromIso(appointment.startsAt),
-    endTime: appointment.endTime || timeFromIso(appointment.endsAt),
+      dateKeyFromIso(appointment.startsAt) || appointment.scheduledDate,
+    startTime: timeFromIso(appointment.startsAt) || appointment.startTime,
+    endTime: timeFromIso(appointment.endsAt) || appointment.endTime,
     startsAt,
     endsAt,
     requestedStartAt: startsAt,

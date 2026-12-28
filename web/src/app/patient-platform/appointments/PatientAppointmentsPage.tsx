@@ -20,6 +20,10 @@ import {
   type PatientAppointment,
   type PatientConsultationRequest,
 } from "@/services/patientApi";
+import {
+  getAppointmentDisplayTime,
+  getAppointmentEndInstant,
+} from "@/utils/appointmentDisplayTime";
 
 type AppointmentStatus =
   | "Completed"
@@ -29,7 +33,11 @@ type AppointmentStatus =
   | "Declined"
   | "Cancelled"
   | "Expired"
-  | "Missed";
+  | "Missed"
+  // A consultation that happened and is waiting on somebody. Neither of
+  // these existed, so both were being shown as "Missed".
+  | "Awaiting your confirmation"
+  | "In review";
 
 /** Grace period after the end time before a consultation counts as missed. */
 const MISSED_GRACE_MS = 30 * 60 * 1000;
@@ -54,67 +62,91 @@ type AppointmentItem = {
   status: AppointmentStatus;
 };
 
-function formatAppointmentDate(value: string) {
-  const date = parseAppointmentDate(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
+/**
+ * Formatting lives in getAppointmentDisplayTime now. Five near-identical
+ * local formatters, each picking its own source and its own locale, were
+ * how two screens came to show the same appointment an hour apart.
+ */
 
-function parseAppointmentDate(value: string) {
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return new Date(value);
+/**
+ * Consultation states that mean it happened and is now waiting on somebody,
+ * rather than that it never took place.
+ *
+ * A consultation that ran and is awaiting confirmation, or that has been
+ * escalated for an administrator to look at, is emphatically not missed -
+ * but its booking row stays `upcoming` throughout, so judging by the clock
+ * alone called it missed the moment its end time passed. A patient was told
+ * they had missed a consultation they had attended, and the actions offered
+ * on a missed appointment are not the ones that let them confirm it.
+ */
+const HELD_CONSULTATION_STATUSES = [
+  "ended_unconfirmed",
+  "completed",
+  "in_progress",
+  "ongoing",
+];
 
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-}
-
-function formatAppointmentTime(value: string) {
-  const [hourText, minuteText = "00"] = value.split(":");
-  const date = new Date();
-  date.setHours(Number(hourText) || 0, Number(minuteText) || 0, 0, 0);
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function formatInstantTime(value?: string | null) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function formatInstantDate(value?: string | null) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+function consultationTookPlace(appointment: PatientAppointment) {
+  const status = appointment.consultationStatus;
+  if (status && HELD_CONSULTATION_STATUSES.includes(status)) return true;
+  // An escrow sent for review, refunded or released is a consultation the
+  // platform has already acted on financially.
+  const payment = appointment.paymentStatus;
+  return Boolean(
+    payment &&
+      payment !== "payment_pending" &&
+      payment !== "held" &&
+      payment !== "authorized",
+  );
 }
 
 function isOverdueUncompletedAppointment(appointment: PatientAppointment) {
   if (!UNFINISHED_APPOINTMENT_STATUSES.includes(appointment.status)) {
     return false;
   }
-  if (appointment.endsAt) {
-    return new Date(appointment.endsAt).getTime() + MISSED_GRACE_MS <= Date.now();
-  }
+  // Never guess "missed" about a consultation that demonstrably happened.
+  if (consultationTookPlace(appointment)) return false;
 
-  const endsAt = parseAppointmentDate(appointment.scheduledDate);
-  const [hourText, minuteText = "00"] = appointment.endTime.split(":");
-  endsAt.setHours(Number(hourText) || 0, Number(minuteText) || 0, 0, 0);
+  const endsAt = getAppointmentEndInstant(appointment);
+  // Only the booking's wall-clock strings exist, and they carry no zone, so
+  // there is no honest way to place this on the timeline. Leave it as it is
+  // rather than inventing an outcome from a guessed offset.
+  if (!endsAt) return false;
 
   return endsAt.getTime() + MISSED_GRACE_MS <= Date.now();
+}
+
+/**
+ * What the consultation itself says, where it says anything.
+ *
+ * Read before the booking row, because the booking row is the one that goes
+ * stale. Three interfaces were showing three different answers for the same
+ * consultation - the patient "Missed", Super Admin "Completed", the
+ * professional still waiting for confirmation - because each was reading a
+ * different record and nothing kept them in step. This reads the record
+ * that describes the consultation.
+ */
+function statusFromConsultation(
+  appointment: PatientAppointment,
+): AppointmentStatus | null {
+  if (appointment.completionConfirmationStatus === "admin_review") {
+    return "In review";
+  }
+  switch (appointment.consultationStatus) {
+    case "ended_unconfirmed":
+      return "Awaiting your confirmation";
+    case "completed":
+      return "Completed";
+    case "cancelled":
+      return "Cancelled";
+    case "missed":
+      return "Missed";
+    case "in_progress":
+    case "ongoing":
+      return "Ongoing";
+    default:
+      return null;
+  }
 }
 
 function mapAppointment(appointment: PatientAppointment): AppointmentItem {
@@ -122,7 +154,8 @@ function mapAppointment(appointment: PatientAppointment): AppointmentItem {
   // Overdue is checked before "ongoing" so a consultation left open days ago
   // reads as missed, while one running right now still reads as ongoing.
   const status: AppointmentStatus =
-    appointment.status === "completed"
+    statusFromConsultation(appointment) ??
+    (appointment.status === "completed"
       ? "Completed"
       : appointment.status === "cancelled"
         ? "Cancelled"
@@ -132,16 +165,19 @@ function mapAppointment(appointment: PatientAppointment): AppointmentItem {
             ? "Missed"
             : appointment.status === "ongoing"
               ? "Ongoing"
-              : "Upcoming";
+              : "Upcoming");
+
+  const when = getAppointmentDisplayTime(appointment);
 
   return {
     id: appointment.id,
     source: "appointment",
+    consultationId: appointment.consultationId ?? null,
     professional: professional?.fullName ?? "Assigned professional",
     specialty: "Healthcare professional",
     consultationType: appointment.reason,
-    time: formatInstantTime(appointment.startsAt) ?? formatAppointmentTime(appointment.startTime),
-    date: formatInstantDate(appointment.startsAt) ?? formatAppointmentDate(appointment.scheduledDate),
+    time: when.time,
+    date: when.date,
     status,
   };
 }
