@@ -917,14 +917,17 @@ export function PatientAppointmentDetailsPage() {
                   Share symptom summary
                 </h2>
                 <p className="mt-1 text-[12px] font-normal leading-4 tracking-[-0.03em] text-[#64748B]">
-                  Send the AI symptom summary to this professional.
+                  {isReadonlyAppointment
+                    ? "What was shared with this professional for this appointment."
+                    : "Send the AI symptom summary to this professional."}
                 </p>
               </div>
-              <ToggleSwitch
-                checked={shareSummaryWithProvider}
-                disabled={isReadonlyAppointment}
-                onChange={setShareSummaryWithProvider}
-              />
+              {isReadonlyAppointment ? null : (
+                <ToggleSwitch
+                  checked={shareSummaryWithProvider}
+                  onChange={setShareSummaryWithProvider}
+                />
+              )}
             </div>
 
             {shareSummaryWithProvider ? (
@@ -958,6 +961,12 @@ export function PatientAppointmentDetailsPage() {
           </motion.section>
         </div>
 
+        {/* Reminder switches and the emergency-care acknowledgement belong to
+            booking. On an appointment that has already happened they are
+            neither relevant nor actionable, and showing them disabled still
+            reads as something the patient ought to be doing - which is what
+            crowded out the action they actually needed. */}
+        {isReadonlyAppointment ? null : (
         <motion.section
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
@@ -988,7 +997,9 @@ export function PatientAppointmentDetailsPage() {
             </div>
           </div>
         </motion.section>
+        )}
 
+        {isReadonlyAppointment ? null : (
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -1019,6 +1030,7 @@ export function PatientAppointmentDetailsPage() {
             and does not replace emergency medical care.
           </p>
         </motion.div>
+        )}
 
         {isReadonlyAppointment ? (
           <motion.div

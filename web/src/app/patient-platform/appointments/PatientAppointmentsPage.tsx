@@ -126,10 +126,26 @@ function isOverdueUncompletedAppointment(appointment: PatientAppointment) {
  * different record and nothing kept them in step. This reads the record
  * that describes the consultation.
  */
+/**
+ * Confirmation states that mean the consultation is with an administrator.
+ * `auto_escalated` is the one a missed deadline writes, and it is by far
+ * the commonest of them - the others need somebody to act by hand.
+ */
+const WITH_ADMIN = [
+  "auto_escalated",
+  "admin_review",
+  "admin_refund_pending",
+  "admin_partial_refund_pending",
+];
+
 function statusFromConsultation(
   appointment: PatientAppointment,
 ): AppointmentStatus | null {
-  if (appointment.completionConfirmationStatus === "admin_review") {
+  if (
+    WITH_ADMIN.includes(appointment.completionConfirmationStatus ?? "") ||
+    appointment.paymentStatus === "review_required" ||
+    appointment.paymentStatus === "disputed"
+  ) {
     return "In review";
   }
   switch (appointment.consultationStatus) {
@@ -228,10 +244,52 @@ function formatCreditAmount(amountMinor: number, currency: string) {
 function statusClass(status: AppointmentStatus) {
   if (status === "Pending") return "bg-[#E3F2FD] text-[#1565C0]";
   if (status === "Ongoing") return "bg-[#FEF3C7] text-[#B45309]";
+  if (status === "Awaiting your confirmation") {
+    return "bg-[#FEF3C7] text-[#B45309]";
+  }
+  if (status === "In review") return "bg-[#E3F2FD] text-[#1565C0]";
   if (["Declined", "Cancelled", "Expired", "Missed"].includes(status)) {
     return "bg-[#FEE2E2] text-[#B91C1C]";
   }
   return "bg-[#0E713C] text-[#F8FAFC]";
+}
+
+/**
+ * Where a patient goes to confirm a consultation, or report that care was
+ * not received.
+ *
+ * Both actions live on the dashboard's important-notices card and nowhere
+ * else. This screen is where a patient looks for them - the three-dot
+ * control on each row is not a menu at all, it opens Appointment Details -
+ * so somebody asked to confirm a consultation had no way to reach the
+ * control from here, and the deadline ran out while they looked.
+ *
+ * A link rather than a second copy of the buttons. Confirming and
+ * disputing move money, and two screens owning that is how they come to
+ * behave differently. The dashboard already sorts a notice named this way
+ * to the front and scrolls to it.
+ */
+function confirmationHref(consultationId: string) {
+  return `/patient-platform/dashboard?importantNotice=${encodeURIComponent(
+    consultationId,
+  )}`;
+}
+
+/**
+ * The chip text. "Awaiting your confirmation" is the state; "Action
+ * needed" is what fits a status column and matches the wording the
+ * dashboard already uses for the same consultation. The full state stays
+ * on the element's title so nothing is lost.
+ */
+function statusLabel(status: AppointmentStatus) {
+  return status === "Awaiting your confirmation" ? "Action needed" : status;
+}
+
+function needsPatientConfirmation(appointment: AppointmentItem) {
+  return (
+    appointment.status === "Awaiting your confirmation" &&
+    Boolean(appointment.consultationId)
+  );
 }
 
 async function fetchAppointmentItems() {
@@ -811,12 +869,24 @@ export function PatientAppointmentsPage() {
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center justify-between">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <span
                   className={`inline-flex h-[30px] min-w-[104px] items-center justify-center rounded-[24px] px-[12px] text-[15px] font-normal leading-5 tracking-[-0.05em] ${statusClass(appointment.status)}`}
+                  title={appointment.status}
                 >
-                  {appointment.status}
+                  {statusLabel(appointment.status)}
                 </span>
+                {needsPatientConfirmation(appointment) ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(confirmationHref(appointment.consultationId!))
+                    }
+                    className="inline-flex h-[30px] cursor-pointer items-center justify-center rounded-[8px] bg-[#1565C0] px-3 text-[12px] font-medium text-white transition hover:bg-[#0F4FA8]"
+                  >
+                    Confirm or report
+                  </button>
+                ) : null}
               </div>
             </div>
             ))
@@ -829,8 +899,8 @@ export function PatientAppointmentsPage() {
       </div>
 
       <div className="mt-[27px] hidden overflow-x-auto pb-1 sm:block">
-        <div className="min-w-[827px]">
-          <div className="grid h-[49px] grid-cols-[220px_1fr_132px_120px_52px] items-center gap-[28px] rounded-[12px] bg-[#0F172A] px-6">
+        <div className="min-w-[943px]">
+          <div className="grid h-[49px] grid-cols-[220px_1fr_132px_150px_140px] items-center gap-[28px] rounded-[12px] bg-[#0F172A] px-6">
             <span className="text-[18px] font-medium leading-4 tracking-[-0.05em] text-[#F8FAFC]">Professional</span>
             <span className="text-[18px] font-medium leading-4 tracking-[-0.05em] text-[#F8FAFC]">consulation type</span>
             <span className="text-center text-[18px] font-medium leading-4 tracking-[-0.05em] text-[#F8FAFC]">Time &amp; Date</span>
@@ -847,7 +917,7 @@ export function PatientAppointmentsPage() {
               appointments.map((appointment) => (
               <div
                 key={appointment.id}
-                className="grid h-[76px] grid-cols-[220px_1fr_132px_120px_52px] items-center gap-[28px] rounded-[12px] bg-[#F8FAFC] px-6 shadow-[0_0_30px_rgba(30,136,229,0.15)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_rgba(30,136,229,0.18)]"
+                className="grid h-[76px] grid-cols-[220px_1fr_132px_150px_140px] items-center gap-[28px] rounded-[12px] bg-[#F8FAFC] px-6 shadow-[0_0_30px_rgba(30,136,229,0.15)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_rgba(30,136,229,0.18)]"
               >
                 <div className="flex items-center gap-2">
                   <span className="h-[54px] w-[54px] rounded-[60px] bg-[#E3F2FD]" />
@@ -864,11 +934,24 @@ export function PatientAppointmentsPage() {
                   <span className="text-[12px] font-normal leading-4 tracking-[-0.05em] text-[#64748B]">{appointment.date}</span>
                 </div>
 
-                <span className={`inline-flex h-[30px] w-[104px] items-center justify-center rounded-[24px] px-[10px] text-[16px] font-normal leading-5 tracking-[-0.05em] ${statusClass(appointment.status)}`}>
-                  {appointment.status}
+                <span className={`inline-flex h-[30px] min-w-[104px] max-w-full items-center justify-center rounded-[24px] px-[10px] text-center text-[15px] font-normal leading-5 tracking-[-0.05em] ${statusClass(appointment.status)}`} title={appointment.status}>
+                  {statusLabel(appointment.status)}
                 </span>
 
                 <div className="flex items-center justify-self-center gap-2">
+                  {needsPatientConfirmation(appointment) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        router.push(
+                          confirmationHref(appointment.consultationId!),
+                        )
+                      }
+                      className="inline-flex h-8 cursor-pointer items-center justify-center rounded-[8px] bg-[#1565C0] px-3 text-[12px] font-medium text-white transition hover:bg-[#0F4FA8]"
+                    >
+                      Confirm or report
+                    </button>
+                  ) : null}
                   {appointment.source === "request" &&
                   appointment.status === "Pending" &&
                   appointment.consultationId ? (
