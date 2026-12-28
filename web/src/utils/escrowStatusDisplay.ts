@@ -116,3 +116,33 @@ export function escrowDecisionState(status: string): EscrowDecisionState {
   }
   return { kind: "actions" };
 }
+
+/**
+ * How long of a consultation was billable, where that is known.
+ *
+ * The dialogue read "Not calculated yet" whenever the figure was falsy, which
+ * is true of zero as well as of null. So a consultation where nobody turned
+ * up - genuinely nothing billable - was indistinguishable from one that had
+ * never been measured, on the screen where a Super Admin decides how much of
+ * the payment to return. The backend already tells the two apart: null means
+ * the duration was never calculated, a number means it was, and that number
+ * can be zero.
+ */
+export function billableTimeLabel(row: {
+  billableDurationMinutes?: number | null;
+  paidDurationMinutes?: number | null;
+}): string {
+  if (
+    row.billableDurationMinutes === null ||
+    row.billableDurationMinutes === undefined
+  ) {
+    return "Not calculated yet";
+  }
+  if (row.billableDurationMinutes <= 0) {
+    return "None recorded - nothing billable";
+  }
+  const paid = row.paidDurationMinutes ?? null;
+  return paid === null
+    ? `${row.billableDurationMinutes} minutes`
+    : `${row.billableDurationMinutes} of ${paid} minutes`;
+}

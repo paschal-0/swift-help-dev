@@ -30,6 +30,7 @@ import {
 import { getApiErrorMessage } from "@/services/authApi";
 import { exportTablePdf } from "@/utils/pdfExport";
 import {
+  billableTimeLabel,
   escrowDecisionState,
   escrowStatusLabel,
   escrowStatusTone,
@@ -1859,11 +1860,7 @@ function EscrowResolutionModal({
           <InfoTile label="Patient refund" value={formatCurrency(row.patientRefund ?? 0, row.currency)} />
           <InfoTile
             label="Billable time"
-            value={
-              row.billableDurationMinutes
-                ? `${row.billableDurationMinutes} of ${row.paidDurationMinutes ?? "paid"} minutes`
-                : "Not calculated yet"
-            }
+            value={billableTimeLabel(row)}
           />
         </div>
 
