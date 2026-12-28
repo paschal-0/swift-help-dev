@@ -11,6 +11,7 @@ import {
   getAdminPaymentTransaction,
   getAdminPaymentsOverview,
   getAdminStripeOperations,
+  fetchPlatformMargin,
   removeAdminPaymentTransaction,
   resolveAdminConsultationEscrow,
   testAdminPaymentGateway,
@@ -26,6 +27,7 @@ import {
   type AdminPaymentTransaction,
   type AdminPaymentsOverview,
   type AdminStripeOperations,
+  type PlatformMarginLine,
 } from "@/services/adminApi";
 import { getApiErrorMessage } from "@/services/authApi";
 import { exportTablePdf } from "@/utils/pdfExport";
@@ -347,6 +349,7 @@ export default function SuperAdminPaymentsRoute() {
   const [overview, setOverview] = useState<AdminPaymentsOverview>(defaultOverview);
   const [stripeOperations, setStripeOperations] = useState<AdminStripeOperations>(defaultStripeOperations);
   const [loadingStripeOperations, setLoadingStripeOperations] = useState(false);
+  const [marginLines, setMarginLines] = useState<PlatformMarginLine[]>([]);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -408,6 +411,21 @@ export default function SuperAdminPaymentsRoute() {
   useEffect(() => {
     if (activeTab === "stripe") loadStripeOperations();
   }, [activeTab, loadStripeOperations]);
+
+  // Loaded with the escrow tab, because that is the screen where somebody
+  // is already thinking about what a consultation actually earned.
+  useEffect(() => {
+    if (activeTab !== "escrows") return;
+    let active = true;
+    fetchPlatformMargin()
+      .then((result) => {
+        if (active) setMarginLines(result.lines);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
 
   // The country list is independent of the filters, so it is fetched once.
   useEffect(() => {
@@ -824,6 +842,7 @@ export default function SuperAdminPaymentsRoute() {
           {activeTab === "referrals" ? (
             <ReferralPayoutsTable rows={tableRows.referralPayouts.data} onUnavailable={unavailableAction} />
           ) : null}
+          {activeTab === "escrows" ? <PlatformMarginStrip lines={marginLines} /> : null}
           {activeTab === "escrows" ? (
             <EscrowReviewTable
               rows={tableRows.escrows?.data ?? []}
@@ -1045,6 +1064,77 @@ function ReferralPayoutsTable({
   );
 }
 
+/**
+ * What the platform kept, after the processor took its cut.
+ *
+ * One block per currency and no total, because there is no currency the
+ * lines could honestly be added in. Where some payments have no recorded
+ * fee the figure is marked as a best case rather than presented as the
+ * answer: an unrecorded fee reads as costing nothing, and silently
+ * flattering the margin is the thing this whole panel exists to stop.
+ */
+function PlatformMarginStrip({ lines }: { lines: PlatformMarginLine[] }) {
+  if (!lines.length) return null;
+  return (
+    <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {lines.map((line) => (
+        <div
+          key={line.currency}
+          className="rounded-[14px] border border-[#D6E0EA] bg-white p-4"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[13px] font-semibold text-[#334155]">
+              {line.currency}
+            </span>
+            <span className="text-[11px] text-[#94A3B8]">
+              {line.payments} payment{line.payments === 1 ? "" : "s"}
+            </span>
+          </div>
+          <dl className="mt-3 space-y-1.5 text-[12px]">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#64748B]">Gross</dt>
+              <dd className="font-semibold text-[#334155]">
+                {formatCurrency(line.grossMinor / 100, line.currency)}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#64748B]">Our commission</dt>
+              <dd className="font-semibold text-[#334155]">
+                {formatCurrency(line.commissionMinor / 100, line.currency)}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#64748B]">
+                Processor cost
+                {line.effectiveRatePercent !== null ? (
+                  <span className="text-[#94A3B8]">
+                    {" "}
+                    ({line.effectiveRatePercent}%)
+                  </span>
+                ) : null}
+              </dt>
+              <dd className="font-semibold text-[#B91C1C]">
+                &minus;{formatCurrency(line.processorCostMinor / 100, line.currency)}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2 border-t border-[#EAF2FB] pt-1.5">
+              <dt className="font-semibold text-[#334155]">Kept</dt>
+              <dd className="font-semibold text-[#1565C0]">
+                {formatCurrency(line.netMinor / 100, line.currency)}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-[10px] leading-3 text-[#94A3B8]">
+            {line.complete
+              ? "Every payment here carries the fee the processor charged."
+              : `${line.paymentsWithUnknownFee} of these has no recorded fee, so the cost is at least this and what was kept is at most this.`}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function EscrowReviewTable({
   onResolve,
   rows,
@@ -1056,18 +1146,18 @@ function EscrowReviewTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1280px] table-fixed border-collapse">
+      <table className="w-full min-w-[1360px] table-fixed border-collapse">
         <thead className="bg-[#E1E8F0] text-left text-[13px] font-semibold text-[#334155]">
           <tr>
-            <th className="w-[15%] px-5 py-3 font-medium">Patient</th>
-            <th className="w-[15%] px-3 py-3 font-medium">Professional</th>
-            <th className="w-[13%] px-3 py-3 font-medium">Consultation</th>
-            <th className="w-[9%] px-3 py-3 font-medium">Gross</th>
-            <th className="w-[9%] px-3 py-3 font-medium">Our fee</th>
-            <th className="w-[9%] px-3 py-3 font-medium">To pro</th>
-            <th className="w-[13%] px-3 py-3 font-medium">Escrow</th>
-            <th className="w-[8%] px-3 py-3 font-medium">Updated</th>
-            <th className="w-[19%] px-4 py-3 text-right font-medium">Decision</th>
+            <th className="w-[13%] px-5 py-3 font-medium">Patient</th>
+            <th className="w-[13%] px-3 py-3 font-medium">Professional</th>
+            <th className="w-[11%] px-3 py-3 font-medium">Consultation</th>
+            <th className="w-[8%] px-3 py-3 font-medium">Gross</th>
+            <th className="w-[8%] px-3 py-3 font-medium">Our fee</th>
+            <th className="w-[8%] px-3 py-3 font-medium">To pro</th>
+            <th className="w-[12%] px-3 py-3 font-medium">Escrow</th>
+            <th className="w-[7%] px-3 py-3 font-medium">Updated</th>
+            <th className="w-[25%] px-4 py-3 text-right font-medium">Decision</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[#DDE5EF] text-[12px] text-[#94A3B8]">
@@ -1132,6 +1222,17 @@ function EscrowReviewTable({
                   >
                     Partial
                   </button>
+                  {decision.canSendToReview ? (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      title="Park this escrow for investigation without moving any money"
+                      onClick={() => onResolve(row, "send_to_review")}
+                      className="h-8 cursor-pointer rounded-[8px] border border-[#D6E0EA] bg-white px-2.5 text-[11px] font-semibold text-[#64748B] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Review
+                    </button>
+                  ) : null}
                 </div>}
               </td>
             </tr>
@@ -1837,7 +1938,9 @@ function EscrowResolutionModal({
             <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-[#1565C0]">Escrow decision</p>
             <h2 className="mt-2 truncate text-[26px] font-semibold text-[#334155]">{actionLabel}</h2>
             <p className="mt-2 max-w-[500px] text-[14px] leading-6 text-[#64748B]">
-              Review the consultation escrow before changing money state. This action is logged for audit.
+              {action === "send_to_review"
+                ? "This parks the escrow for investigation. No money moves and nothing is paid out or returned until you come back and decide. It is logged for audit."
+                : "Review the consultation escrow before changing money state. This action is logged for audit."}
             </p>
           </div>
           <button

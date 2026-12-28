@@ -15,7 +15,12 @@
  */
 
 export type EscrowDecisionState =
-  | { kind: "actions" }
+  /**
+   * `canSendToReview` is false only where the escrow is already in review.
+   * Parking it there a second time changes nothing, and a button that does
+   * nothing is worse than no button.
+   */
+  | { kind: "actions"; canSendToReview: boolean }
   | { kind: "resolved"; label: string; note: string }
   | { kind: "awaiting_provider"; label: string; note: string };
 
@@ -114,7 +119,7 @@ export function escrowDecisionState(status: string): EscrowDecisionState {
           : "Partial refund queued, awaiting the payment provider",
     };
   }
-  return { kind: "actions" };
+  return { kind: "actions", canSendToReview: status !== "admin_review" };
 }
 
 /**

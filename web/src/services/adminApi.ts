@@ -2231,6 +2231,32 @@ export async function resolveAdminFraudFlag(
   );
 }
 
+export type PlatformMarginLine = {
+  currency: string;
+  payments: number;
+  grossMinor: number;
+  commissionMinor: number;
+  processorCostMinor: number;
+  netMinor: number;
+  paymentsWithKnownFee: number;
+  paymentsWithUnknownFee: number;
+  effectiveRatePercent: number | null;
+  complete: boolean;
+};
+
+/**
+ * One line per currency, and never a total across them. The backend
+ * deliberately does not add sterling to naira, so neither does anything
+ * that reads this.
+ */
+export async function fetchPlatformMargin() {
+  return apiRequest<{
+    generatedAt: string;
+    since: string | null;
+    lines: PlatformMarginLine[];
+  }>("/admin/payments/margin", { method: "GET" });
+}
+
 export async function listAdminConsultationEscrows() {
   return apiRequest<{
     data: AdminConsultationEscrowRow[];
