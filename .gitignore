@@ -213,3 +213,10 @@ swifthelp-ai-service/
 # Output left behind by browser tooling and screenshot runs.
 .playwright-mcp/
 swifthelp-live-current.png
+
+# Claude Code's own settings for this machine. The permission allowlist in
+# here is per-person and per-machine, not a property of the project, so it
+# is not shared. Skills, agents and commands under .claude/ are deliberately
+# not ignored: those are worth committing when somebody means to.
+.claude/settings.json
+.claude/settings.local.json
