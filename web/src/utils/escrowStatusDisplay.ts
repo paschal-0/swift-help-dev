@@ -20,7 +20,18 @@ export type EscrowDecisionState =
    * Parking it there a second time changes nothing, and a button that does
    * nothing is worse than no button.
    */
-  | { kind: "actions"; canSendToReview: boolean }
+  | {
+      kind: "actions";
+      canSendToReview: boolean;
+      /**
+       * False where the payment has been established as a test. The three
+       * decisions that move money are withheld, because there is no money
+       * behind the escrow to release or return; the backend refuses them
+       * too, so this is the screen agreeing with the server rather than
+       * the only thing standing in the way.
+       */
+      moneyActions: boolean;
+    }
   | { kind: "resolved"; label: string; note: string }
   | { kind: "awaiting_provider"; label: string; note: string };
 
@@ -103,7 +114,10 @@ export function escrowStatusTone(status: string): EscrowStatusTone {
  * to be told the provider has it, otherwise the absence of buttons reads as
  * the screen being broken.
  */
-export function escrowDecisionState(status: string): EscrowDecisionState {
+export function escrowDecisionState(
+  status: string,
+  options?: { classifiedAs?: "test" | null },
+): EscrowDecisionState {
   if ((ESCROW_RESOLVED_STATUSES as readonly string[]).includes(status)) {
     return {
       kind: "resolved",
@@ -123,7 +137,11 @@ export function escrowDecisionState(status: string): EscrowDecisionState {
           : "Partial refund queued, awaiting the payment provider",
     };
   }
-  return { kind: "actions", canSendToReview: status !== "admin_review" };
+  return {
+    kind: "actions",
+    canSendToReview: status !== "admin_review",
+    moneyActions: options?.classifiedAs !== "test",
+  };
 }
 
 /**

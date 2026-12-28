@@ -1075,6 +1075,11 @@ export type AdminConsultationEscrowRow = {
   completionConfirmationStatus: string | null;
   paymentStatus: string | null;
   escrowStatus: string;
+  /**
+   * Set only where somebody has established that this payment was never
+   * real money - the processor has no transaction for it. Null otherwise.
+   */
+  classifiedAs: "test" | null;
   amount: number;
   platformFee: number;
   professionalAmount: number;

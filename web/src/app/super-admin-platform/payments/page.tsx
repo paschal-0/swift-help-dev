@@ -1163,7 +1163,9 @@ function EscrowReviewTable({
         <tbody className="divide-y divide-[#DDE5EF] text-[12px] text-[#94A3B8]">
           {!rows.length ? <EmptyRows columns={9} message="No consultation escrow records are available yet." /> : null}
           {rows.map((row) => {
-            const decision = escrowDecisionState(row.escrowStatus);
+            const decision = escrowDecisionState(row.escrowStatus, {
+              classifiedAs: row.classifiedAs,
+            });
             return (
             <tr key={row.id} className="h-[68px] align-middle">
               <td className="px-5 py-2.5"><UserCell user={row.payer} /></td>
@@ -1189,6 +1191,14 @@ function EscrowReviewTable({
                 <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-[11px] font-semibold ${ESCROW_TONE_CLASS[escrowStatusTone(row.escrowStatus)]}`}>
                   <span className="truncate leading-4" title={escrowStatusLabel(row.escrowStatus)}>{escrowStatusLabel(row.escrowStatus)}</span>
                 </span>
+                {row.classifiedAs === "test" ? (
+                  <span
+                    className="mt-1 block text-[10px] font-semibold leading-3 text-[#B91C1C]"
+                    title="The payment provider has no record of this transaction, so no money was ever taken."
+                  >
+                    Test payment &mdash; no money taken
+                  </span>
+                ) : null}
               </td>
               <td className="whitespace-nowrap px-3 py-2.5">{formatDate(row.updatedAt)}</td>
               <td className="px-4 py-2.5">
@@ -1197,7 +1207,13 @@ function EscrowReviewTable({
                     <span className="block text-[11px] font-semibold text-[#64748B]">{decision.label}</span>
                     <span className="mt-0.5 block text-[10px] leading-3 text-[#94A3B8]">{decision.note}</span>
                   </span>
-                ) : <div className="flex flex-wrap justify-end gap-2">
+                ) : <div className="flex flex-wrap items-center justify-end gap-2">
+                  {!decision.moneyActions ? (
+                    <span className="text-right text-[10px] leading-3 text-[#94A3B8]">
+                      No money to release or refund
+                    </span>
+                  ) : null}
+                  {decision.moneyActions ? <>
                   <button
                     type="button"
                     disabled={saving}
@@ -1222,6 +1238,7 @@ function EscrowReviewTable({
                   >
                     Partial
                   </button>
+                  </> : null}
                   {decision.canSendToReview ? (
                     <button
                       type="button"
