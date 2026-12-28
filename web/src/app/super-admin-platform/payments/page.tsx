@@ -29,16 +29,22 @@ import {
 } from "@/services/adminApi";
 import { getApiErrorMessage } from "@/services/authApi";
 import { exportTablePdf } from "@/utils/pdfExport";
+import {
+  escrowDecisionState,
+  escrowStatusLabel,
+  escrowStatusTone,
+  type EscrowStatusTone,
+} from "@/utils/escrowStatusDisplay";
 
 type PaymentTab = "transactions" | "subscriptions" | "referrals" | "escrows" | "stripe" | "configuration";
 type EscrowAction = "release_to_professional" | "refund_patient" | "partial_refund" | "send_to_review";
 
-const FINAL_ESCROW_STATUSES = new Set([
-  "released_to_professional",
-  "refunded_to_patient",
-  "partially_refunded",
-  "failed",
-]);
+const ESCROW_TONE_CLASS: Record<EscrowStatusTone, string> = {
+  settled: "bg-[#D9F8DE] text-[#0D8C24]",
+  pending: "bg-[#FEF3C7] text-[#A16207]",
+  attention: "bg-[#FFE5E2] text-[#B91C1C]",
+  neutral: "bg-[#E2E8F0] text-[#475569]",
+};
 type StatusFilter = "all" | AdminPaymentStatus;
 type IconName =
   | "active"
@@ -490,7 +496,7 @@ export default function SuperAdminPaymentsRoute() {
       transactions: ["User", "ID", "Type", "Amount", "Date", "Method", "Status"],
       subscriptions: ["User", "User type", "Plan", "Started", "Next billing", "Amount", "Status"],
       referrals: ["Referrer", "Level", "Trigger", "Amount", "Bank/wallet", "Date", "Status"],
-      escrows: ["Patient", "Professional", "Consultation", "Amount", "Escrow status", "Payment", "Updated"],
+      escrows: ["Patient", "Professional", "Consultation", "Gross", "Our fee", "To pro", "Escrow status", "Updated"],
       configuration: ["Name", "Type", "Monthly", "Yearly", "Status"],
       stripe: ["Record", "Source", "Status", "Amount", "Account", "Date"],
     };
@@ -527,8 +533,9 @@ export default function SuperAdminPaymentsRoute() {
         row.professional.name,
         row.consultationLabel,
         formatCurrency(row.amount, row.currency),
-        labelize(row.escrowStatus),
-        labelize(row.paymentStatus ?? "held"),
+        formatCurrency(row.platformFee ?? 0, row.currency),
+        formatCurrency(row.professionalAmount ?? 0, row.currency),
+        escrowStatusLabel(row.escrowStatus),
         formatDate(row.updatedAt),
       ]),
       configuration: tableRows.configuration.plans.map((row) => [
@@ -819,6 +826,7 @@ export default function SuperAdminPaymentsRoute() {
           {activeTab === "escrows" ? (
             <EscrowReviewTable
               rows={tableRows.escrows?.data ?? []}
+              saving={savingEscrowResolution}
               onResolve={(row, action) => setResolvingEscrow({ row, action })}
             />
           ) : null}
@@ -1039,29 +1047,33 @@ function ReferralPayoutsTable({
 function EscrowReviewTable({
   onResolve,
   rows,
+  saving,
 }: {
   onResolve: (row: AdminConsultationEscrowRow, action: EscrowAction) => void;
   rows: AdminConsultationEscrowRow[];
+  saving: boolean;
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1160px] table-fixed border-collapse">
+      <table className="w-full min-w-[1280px] table-fixed border-collapse">
         <thead className="bg-[#E1E8F0] text-left text-[13px] font-semibold text-[#334155]">
           <tr>
-            <th className="w-[16%] px-5 py-3 font-medium">Patient</th>
-            <th className="w-[16%] px-3 py-3 font-medium">Professional</th>
-            <th className="w-[14%] px-3 py-3 font-medium">Consultation</th>
-            <th className="w-[10%] px-3 py-3 font-medium">Gross amount</th>
-            <th className="w-[10%] px-3 py-3 font-medium">Platform fee</th>
-            <th className="w-[11%] px-3 py-3 font-medium">Professional payout</th>
-            <th className="w-[10%] px-3 py-3 font-medium">Escrow</th>
+            <th className="w-[15%] px-5 py-3 font-medium">Patient</th>
+            <th className="w-[15%] px-3 py-3 font-medium">Professional</th>
+            <th className="w-[13%] px-3 py-3 font-medium">Consultation</th>
+            <th className="w-[9%] px-3 py-3 font-medium">Gross</th>
+            <th className="w-[9%] px-3 py-3 font-medium">Our fee</th>
+            <th className="w-[9%] px-3 py-3 font-medium">To pro</th>
+            <th className="w-[13%] px-3 py-3 font-medium">Escrow</th>
             <th className="w-[8%] px-3 py-3 font-medium">Updated</th>
-            <th className="w-[15%] px-4 py-3 text-right font-medium">Decision</th>
+            <th className="w-[19%] px-4 py-3 text-right font-medium">Decision</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[#DDE5EF] text-[12px] text-[#94A3B8]">
           {!rows.length ? <EmptyRows columns={9} message="No consultation escrow records are available yet." /> : null}
-          {rows.map((row) => (
+          {rows.map((row) => {
+            const decision = escrowDecisionState(row.escrowStatus);
+            return (
             <tr key={row.id} className="h-[68px] align-middle">
               <td className="px-5 py-2.5"><UserCell user={row.payer} /></td>
               <td className="px-3 py-2.5"><UserCell user={row.professional} /></td>
@@ -1083,40 +1095,47 @@ function EscrowReviewTable({
                 <span className="block truncate" title={formatCurrency(row.professionalAmount ?? 0, row.currency)}>{formatCurrency(row.professionalAmount ?? 0, row.currency)}</span>
               </td>
               <td className="px-3 py-2.5">
-                <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusClass(row.escrowStatus)}`}>
-                  <span className="truncate leading-4" title={labelize(row.escrowStatus)}>{labelize(row.escrowStatus)}</span>
+                <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-[11px] font-semibold ${ESCROW_TONE_CLASS[escrowStatusTone(row.escrowStatus)]}`}>
+                  <span className="truncate leading-4" title={escrowStatusLabel(row.escrowStatus)}>{escrowStatusLabel(row.escrowStatus)}</span>
                 </span>
               </td>
               <td className="whitespace-nowrap px-3 py-2.5">{formatDate(row.updatedAt)}</td>
               <td className="px-4 py-2.5">
-                {FINAL_ESCROW_STATUSES.has(row.escrowStatus) ? (
-                  <span className="block text-right text-[11px] font-semibold text-[#64748B]">Resolved</span>
+                {decision.kind !== "actions" ? (
+                  <span className="block text-right">
+                    <span className="block text-[11px] font-semibold text-[#64748B]">{decision.label}</span>
+                    <span className="mt-0.5 block text-[10px] leading-3 text-[#94A3B8]">{decision.note}</span>
+                  </span>
                 ) : <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => onResolve(row, "release_to_professional")}
-                    className="h-8 cursor-pointer rounded-[8px] bg-gradient-to-b from-[#1E88E5] to-[#064D83] px-2.5 text-[11px] font-semibold text-white shadow-[0_8px_14px_rgba(21,101,192,0.16)]"
+                    className="h-8 cursor-pointer rounded-[8px] bg-gradient-to-b from-[#1E88E5] to-[#064D83] px-2.5 text-[11px] font-semibold text-white shadow-[0_8px_14px_rgba(21,101,192,0.16)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Release
                   </button>
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => onResolve(row, "refund_patient")}
-                    className="h-8 cursor-pointer rounded-[8px] border border-[#B91C1C] bg-[#FEF2F2] px-2.5 text-[11px] font-semibold text-[#B91C1C]"
+                    className="h-8 cursor-pointer rounded-[8px] border border-[#B91C1C] bg-[#FEF2F2] px-2.5 text-[11px] font-semibold text-[#B91C1C] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Refund
                   </button>
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => onResolve(row, "partial_refund")}
-                    className="h-8 cursor-pointer rounded-[8px] border border-[#D6E0EA] bg-white px-2.5 text-[11px] font-semibold text-[#1565C0]"
+                    className="h-8 cursor-pointer rounded-[8px] border border-[#D6E0EA] bg-white px-2.5 text-[11px] font-semibold text-[#1565C0] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Partial
                   </button>
                 </div>}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
