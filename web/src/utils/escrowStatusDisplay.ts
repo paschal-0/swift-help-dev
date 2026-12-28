@@ -37,8 +37,12 @@ const LABELS: Record<string, string> = {
   released_to_professional: "Paid to professional",
   refunded_to_patient: "Refunded in full",
   partially_refunded: "Partially refunded",
-  refund_pending: "Full refund with provider",
-  partial_refund_pending: "Partial refund with provider",
+  // Short on purpose. The Decision column beside this badge already says
+  // "With provider" and names what is queued, so repeating it here only
+  // made the badge too long to read - it rendered as "Full refund with
+  // pro...", cutting off the one word that carried the meaning.
+  refund_pending: "Refund pending",
+  partial_refund_pending: "Partial refund pending",
   failed: "Payment failed",
 };
 
