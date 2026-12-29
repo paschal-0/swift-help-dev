@@ -3271,6 +3271,66 @@ export function releaseProfessionalEarningHold(
   });
 }
 
+/* ==================== PAYOUT HOLDS ==================== */
+
+export type HeldPayout = {
+  payoutId: string;
+  professionalUserId: string;
+  amountMinor: number;
+  currency: string;
+  provider: string;
+  status: string;
+  providerReference: string | null;
+  heldAt: string | null;
+  heldReason: string | null;
+  heldByUserId: string | null;
+  createdAt: string | null;
+};
+
+export function listHeldProfessionalPayouts() {
+  return apiRequest<HeldPayout[]>("/admin/payouts/held", { method: "GET" });
+}
+
+/**
+ * Stops a payout that has been raised but not yet sent.
+ *
+ * The money stays reserved against it: a hold is a pause, not a decision.
+ * The server refuses a payout the provider has already accepted, and says
+ * so, because at that point it is not ours to stop.
+ */
+export function holdProfessionalPayout(payoutId: string, reason: string) {
+  return apiRequest<{ held: boolean; payoutId: string; note: string }>(
+    `/admin/payouts/${encodeURIComponent(payoutId)}/hold`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+}
+
+/** Lets a held payout go, so the next sweep sends it as it stands. */
+export function releaseProfessionalPayoutHold(payoutId: string, reason?: string) {
+  return apiRequest<{ released: boolean; payoutId: string; note: string }>(
+    `/admin/payouts/${encodeURIComponent(payoutId)}/hold/release`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+}
+
+/**
+ * Ends a held payout and returns the money to available earnings, where the
+ * next weekly cycle picks it up. Only reachable on a payout that is already
+ * held, so the irreversible step is never the first one taken.
+ */
+export function cancelProfessionalPayout(payoutId: string, reason: string) {
+  return apiRequest<{
+    cancelled: boolean;
+    payoutId: string;
+    returnedToAvailableMinor: number;
+    currency: string;
+    note: string;
+  }>(`/admin/payouts/${encodeURIComponent(payoutId)}/cancel`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
 /* ==================== OUTSTANDING SETTLEMENTS ==================== */
 
 export type OutstandingSettlement = {
