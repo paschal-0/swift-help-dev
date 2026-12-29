@@ -439,7 +439,11 @@ export type ProfessionalEarning = {
   counterpartyName: string | null;
   amountCents: number;
   currency: string;
-  status: "pending" | "available" | "paid_out" | "cancelled";
+  /** "reserved" is derived, not stored: the earning is committed to a payout
+   *  that has not completed. The backend sends it from both the list and the
+   *  details endpoints, and omitting it here is what left the status field
+   *  blank and dropped the row out of the month's total. */
+  status: "pending" | "available" | "reserved" | "paid_out" | "cancelled";
   availableAt: string | null;
   createdAt: string;
 };

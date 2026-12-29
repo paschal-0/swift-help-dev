@@ -1076,9 +1076,15 @@ export function ProfessionalDashboardPage() {
       pendingPayout: dashboard?.earnings.pendingEarnings ?? 0,
       currency: dashboard?.earnings.currency ?? "NGN",
       completedSessions: dashboard?.performance.completedSessions ?? 0,
+      // Read from the available balance alone, this said "No payout
+      // scheduled" at exactly the moment one was: the weekly job reserves
+      // the money, which takes the available balance to zero. The reserved
+      // balance is what a scheduled payout looks like.
       nextPayoutLabel: dashboard?.earnings.availableBalance
         ? "Available now"
-        : "No payout scheduled",
+        : dashboard?.earnings.reservedBalance
+          ? "Payout in progress"
+          : "No payout scheduled",
     };
   }, [dashboard]);
 

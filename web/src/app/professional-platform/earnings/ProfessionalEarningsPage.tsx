@@ -43,6 +43,7 @@ type TransactionItem = {
 type TransactionStatus =
   | "Pending"
   | "Available"
+  | "Reserved for payout"
   | "Paid out"
   | "Completed"
   | "Requested"
@@ -54,9 +55,18 @@ type TransactionStatus =
 const earningStatusLabel: Record<ProfessionalEarning["status"], TransactionStatus> = {
   pending: "Pending",
   available: "Available",
+  // Earned, and already committed to a payout that has not completed. The
+  // backend has always sent this; nothing here knew the word, so the status
+  // field rendered blank and the row fell out of the month's total.
+  reserved: "Reserved for payout",
   paid_out: "Paid out",
   cancelled: "Cancelled",
 };
+
+/** Never render an empty status. An unknown one is worth showing as unknown
+ *  rather than as a coloured pill with nothing written on it. */
+const earningStatusText = (status: ProfessionalEarning["status"]): TransactionStatus =>
+  earningStatusLabel[status] ?? "Pending";
 
 const payoutStatusLabel: Record<ProfessionalPayout["status"], TransactionStatus> = {
   requested: "Requested",
@@ -67,12 +77,19 @@ const payoutStatusLabel: Record<ProfessionalPayout["status"], TransactionStatus>
   reversed: "Failed",
 };
 
-const isPayoutAwaitingFundsAvailability = (payout: ProfessionalPayout) =>
-  payout.provider === "stripe" &&
-  payout.status === "requested" &&
-  /^Connected Stripe balance is \d+ cents; \d+ cents are required$/.test(
+const isPayoutAwaitingFundsAvailability = (payout: ProfessionalPayout) => {
+  if (payout.provider !== "stripe" || payout.status !== "requested") return false;
+  // Read from the readiness check the backend records, rather than by
+  // matching its prose. Matching the sentence meant that correcting the
+  // wording ("cents" to a professional paid in pence) would silently turn
+  // this state back into a bare "Requested".
+  const balance = payout.metadata?.connectedBalanceCents;
+  if (typeof balance === "number") return balance < payout.amountCents;
+  // Payouts written before that metadata existed, in either wording.
+  return /^Connected Stripe balance is .+; .+ (is|are) required$/.test(
     payout.failureReason ?? "",
   );
+};
 
 const payoutDisplayStatus = (payout: ProfessionalPayout): TransactionStatus =>
   isPayoutAwaitingFundsAvailability(payout)
@@ -81,12 +98,14 @@ const payoutDisplayStatus = (payout: ProfessionalPayout): TransactionStatus =>
 
 const statusTone = (status: TransactionStatus) => {
   if (["Completed", "Available", "Paid out"].includes(status)) return "text-[#19AA4A]";
+  if (status === "Reserved for payout") return "text-[#2563EB]";
   if (["Failed", "Cancelled"].includes(status)) return "text-[#DC2626]";
   return "text-[#B45309]";
 };
 
 const statusPillTone = (status: TransactionStatus) => {
   if (["Completed", "Available", "Paid out"].includes(status)) return "bg-[#DCFCE7] text-[#16A34A]";
+  if (status === "Reserved for payout") return "bg-[#DBEAFE] text-[#2563EB]";
   if (["Failed", "Cancelled"].includes(status)) return "bg-[#FEE2E2] text-[#DC2626]";
   return "bg-[#FEF3C7] text-[#B45309]";
 };
@@ -107,7 +126,7 @@ const mapEarning = (earning: ProfessionalEarning): TransactionItem => ({
   createdAt: earning.createdAt,
   amount: formatApiMoney(earning.amountCents, earning.currency),
   amountCents: earning.amountCents,
-  status: earningStatusLabel[earning.status],
+  status: earningStatusText(earning.status),
 });
 
 const mapPayout = (payout: ProfessionalPayout): TransactionItem => ({
@@ -248,8 +267,13 @@ export function ProfessionalEarningsPage() {
   }, [transactionStatusFilter]);
 
   const overviewTransactions = searchedTransactions.slice(0, 9);
+  // Reserving an earning for a payout does not un-earn it. Leaving it out
+  // is what showed 0.00 for the month on this page beside 14.50 on the
+  // dashboard, which reads the wallet and had always counted it.
   const completedPeriodTransactions = periodTransactions.filter((transaction) =>
-    ["Completed", "Available", "Paid out"].includes(transaction.status),
+    ["Completed", "Available", "Reserved for payout", "Paid out"].includes(
+      transaction.status,
+    ),
   );
   const completedConsultationCount = completedPeriodTransactions.length;
   const completedPeriodTotal = completedPeriodTransactions.reduce(
@@ -571,7 +595,7 @@ export function ProfessionalEarningsPage() {
       </article>
       <article className="mt-4 rounded-[12px] bg-[#0F172A] px-2 py-[13px] md:mt-3 md:px-4">
         <div
-          className="earnings-tabs-list mx-auto flex w-full max-w-[517px] items-center justify-start gap-3 overflow-x-auto px-2 earnings-scroll earnings-scroll-surface md:justify-center md:gap-8 md:px-0 sm:gap-[95px]"
+          className="earnings-tabs-list mx-auto flex w-full max-w-[517px] items-center justify-start gap-2 overflow-x-auto px-1 earnings-scroll earnings-scroll-surface sm:gap-6 md:justify-center md:gap-8 md:px-0"
           onPointerDown={revealMobileScrollbars}
           onTouchStart={revealMobileScrollbars}
           onScroll={revealMobileScrollbars}
@@ -581,7 +605,7 @@ export function ProfessionalEarningsPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex h-[42px] min-w-fit cursor-pointer whitespace-nowrap items-center justify-center rounded-[8px] px-5 text-[15px] leading-[22px] transition md:min-w-[132px] md:px-4 ${
+              className={`inline-flex h-[42px] min-w-fit cursor-pointer whitespace-nowrap items-center justify-center rounded-[8px] px-3 text-[15px] leading-[22px] transition sm:px-5 md:min-w-[132px] md:px-4 ${
                 activeTab === tab.id ? "bg-[#F8FAFC] font-medium text-[#334155]" : "font-light text-[#F8FAFC]"
               }`}
             >
@@ -804,7 +828,7 @@ export function ProfessionalEarningsPage() {
                     <p>{selectedTransactionDetails.settled === false ? "Unused-time refund (estimated)" : "Unused-time refund"}: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.unusedRefundCents, selectedTransactionDetails.currency)}</span></p>
                     <p>{selectedTransactionDetails.settled === false ? "Swift HELP fee (estimated)" : "Swift HELP fee"}: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.platformFeeCents, selectedTransactionDetails.currency)} ({selectedTransactionDetails.feeRatePercentage}%)</span></p>
                     <p>{selectedTransactionDetails.settled === false ? "Professional net earning (estimated)" : "Professional net earning"}: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.professionalNetCents, selectedTransactionDetails.currency)}</span></p>
-                    <p>Status: <span className={`font-semibold ${statusTone(earningStatusLabel[selectedTransactionDetails.status])}`}>{earningStatusLabel[selectedTransactionDetails.status]}</span></p>
+                    <p>Status: <span className={`font-semibold ${statusTone(earningStatusText(selectedTransactionDetails.status))}`}>{earningStatusText(selectedTransactionDetails.status)}</span></p>
                     <p>Transaction ID: <span className="break-all font-semibold">{selectedTransactionDetails.transactionId}</span></p>
                     <p>Booking reference: <span className="break-all font-semibold">{selectedTransactionDetails.bookingReference ?? "-"}</span></p>
                     <p>Date: <span className="font-semibold">{new Date(selectedTransactionDetails.date).toLocaleString()}</span></p>
