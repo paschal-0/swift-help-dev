@@ -68,6 +68,17 @@ const earningStatusLabel: Record<ProfessionalEarning["status"], TransactionStatu
 const earningStatusText = (status: ProfessionalEarning["status"]): TransactionStatus =>
   earningStatusLabel[status] ?? "Pending";
 
+/** What the refund on a transaction is called. The backend derives this from
+ *  the escrow, because an administrator's refund is not unused time and said
+ *  so on this line for every refund there was. */
+const refundLineLabel = (details: {
+  refundReasonLabel?: string | null;
+  settled?: boolean;
+}): string => {
+  const label = details.refundReasonLabel?.trim() || "Refund";
+  return details.settled === false ? `${label} (estimated)` : label;
+};
+
 const payoutStatusLabel: Record<ProfessionalPayout["status"], TransactionStatus> = {
   requested: "Requested",
   processing: "Processing",
@@ -825,7 +836,7 @@ export function ProfessionalEarningsPage() {
                     ) : null}
                     <p>Original payment: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.originalAmountCents, selectedTransactionDetails.currency)}</span></p>
                     <p>{selectedTransactionDetails.settled === false ? "Used / chargeable amount (estimated)" : "Used / chargeable amount"}: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.chargeableAmountCents, selectedTransactionDetails.currency)}</span></p>
-                    <p>{selectedTransactionDetails.settled === false ? "Unused-time refund (estimated)" : "Unused-time refund"}: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.unusedRefundCents, selectedTransactionDetails.currency)}</span></p>
+                    <p>{refundLineLabel(selectedTransactionDetails)}: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.unusedRefundCents, selectedTransactionDetails.currency)}</span></p>
                     <p>{selectedTransactionDetails.settled === false ? "Swift HELP fee (estimated)" : "Swift HELP fee"}: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.platformFeeCents, selectedTransactionDetails.currency)} ({selectedTransactionDetails.feeRatePercentage}%)</span></p>
                     <p>{selectedTransactionDetails.settled === false ? "Professional net earning (estimated)" : "Professional net earning"}: <span className="font-semibold">{formatApiMoney(selectedTransactionDetails.professionalNetCents, selectedTransactionDetails.currency)}</span></p>
                     <p>Status: <span className={`font-semibold ${statusTone(earningStatusText(selectedTransactionDetails.status))}`}>{earningStatusText(selectedTransactionDetails.status)}</span></p>

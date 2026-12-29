@@ -462,6 +462,7 @@ export type ProfessionalEarningDetails = {
   originalAmountCents: number;
   chargeableAmountCents: number;
   unusedRefundCents: number;
+  refundReasonLabel?: string | null;
   platformFeeCents: number;
   professionalNetCents: number;
   feeRatePercentage: number;
